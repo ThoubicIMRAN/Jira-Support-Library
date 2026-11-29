@@ -34,3 +34,7 @@ data/
 backups/
 *.db
 *.sqlite3
+
+# Release helpers: never commit an extracted copy of the project or a release zip
+unzipped*/
+*.zip

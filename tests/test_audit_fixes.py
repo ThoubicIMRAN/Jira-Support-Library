@@ -380,3 +380,10 @@ def test_release_notes_match_app_version():
     assert releases[0]["version"] == APP_VERSION
     top = re.search(r"^## \[([0-9.]+)\]", (root / "CHANGELOG.md").read_text(encoding="utf-8"), re.M)
     assert top and top.group(1) == APP_VERSION
+
+
+def test_no_second_copy_of_the_project_is_tracked():
+    """A copy of the project committed in a subfolder (for example 'unzipped/') breaks CI in confusing ways."""
+    files = subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True).stdout.split()
+    copies = sorted({f.rsplit("/", 1)[0] for f in files if f.endswith("/app.py") or f.endswith("/config.py")})
+    assert not copies, f"A copy of the project is committed in {copies}. Run: git rm -r --cached <folder>"
