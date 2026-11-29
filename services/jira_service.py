@@ -391,7 +391,7 @@ def list_transitions_friendly(
     issue_key: str,
     jira_project_key: str | None = None,
 ) -> list[dict[str, str]]:
-    """Return [{id, name, label}] with friendly labels when aliased."""
+    """Return [{id, name, label, to}]: label is the friendly alias, ``to`` the target status name."""
     from database import JiraTransitionAlias
 
     client = get_client_for_user(user_id)
@@ -408,7 +408,8 @@ def list_transitions_friendly(
     for t in transitions:
         name = t.get("name") or str(t.get("id"))
         label = aliases.get(name.lower()) or name
-        out.append({"id": str(t["id"]), "name": name, "label": label})
+        target = ((t.get("to") or {}).get("name") or "").strip()
+        out.append({"id": str(t["id"]), "name": name, "label": label, "to": target})
     return out
 
 
@@ -673,6 +674,39 @@ def multi_step_transition(
     return applied
 
 
+def transition_by_name(
+    user_id: int,
+    issue_key: str,
+    step: str,
+    *,
+    jira_project_key: str | None = None,
+) -> str:
+    """Apply the transition that ``step`` names: its raw name, its friendly label, or the status it leads to.
+
+    The match is made against what the issue offers *right now* (case-insensitive), so the
+    later steps of a saved chain work even though they only become available after the
+    earlier ones ran. A transition name or label wins over a target-status match.
+    Returns the friendly label that was applied.
+    """
+    from services.rate_limit import limit_jira_write
+
+    limit_jira_write(user_id)
+    wanted = (step or "").strip().lower()
+    if not wanted:
+        raise JiraError("A transition step is empty.")
+    options = list_transitions_friendly(user_id, issue_key, jira_project_key=jira_project_key)
+    match = next(
+        (t for t in options if wanted in {t["name"].strip().lower(), t["label"].strip().lower()}),
+        None,
+    ) or next((t for t in options if (t.get("to") or "").strip().lower() == wanted), None)
+    if not match:
+        offered = ", ".join(sorted({t["label"] for t in options})) or "none"
+        raise JiraError(f"'{step}' is not available from the current status (available: {offered}).")
+    get_client_for_user(user_id).do_transition(issue_key, match["id"])
+    _audit(user_id, "jira_transition", issue_key, f"chain:{match['label']}")
+    return match["label"]
+
+
 MY_QUEUE_FIELDS = "summary,status,issuetype,project,assignee,reporter,duedate,priority,updated,created"
 MY_QUEUE_JQL = (
     "assignee = currentUser() AND resolution = Unresolved "
@@ -717,6 +751,7 @@ def fetch_my_queue(
                 "duedate": fields.get("duedate") or None,
                 "priority": (fields.get("priority") or {}).get("name") or "",
                 "updated": fields.get("updated") or "",
+                "created": fields.get("created") or "",
             }
         )
     return out

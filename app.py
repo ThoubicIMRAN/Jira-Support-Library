@@ -329,7 +329,7 @@ def _render_top_bar() -> None:
             )
         with c_bell:
             if st.button(
-                "",
+                "Notifications",
                 key="top_notifications",
                 icon=":material/notifications:",
                 help=f"Notifications ({unread} unread)" if unread else "Notifications",

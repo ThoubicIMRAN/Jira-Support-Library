@@ -120,3 +120,15 @@ def test_body_font_choices_keep_brand_fonts():
         .split("--sans:")[1]
         .split(";")[0]
     )
+
+
+def test_icon_only_buttons_keep_a_text_label_and_motion_is_gated():
+    """Accessibility: every icon-only control has a real label (hidden visually) and the OS motion setting is honoured."""
+    import re
+
+    for rel in ("app.py", "components/cards.py", "views/admin_panel.py"):
+        src = (ROOT / rel).read_text(encoding="utf-8")
+        assert not re.search(r"\.(?:button|popover)\(\s*[\"']{2}\s*[,)]", src), f"empty label left in {rel}"
+    assert "prefers-reduced-motion: reduce" in CSS and "prefers-reduced-motion: no-preference" in CSS
+    for face in ("Syne Fallback", "DM Sans Fallback"):
+        assert f"font-family: '{face}'" in CSS and "size-adjust" in CSS

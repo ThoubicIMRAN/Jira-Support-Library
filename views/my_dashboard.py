@@ -1,34 +1,44 @@
-"""My Dashboard — assignee queue + charts (all projects) + SLA badges."""
+"""My Dashboard - the signed-in user's open Jira issues: overview charts, queue, unassigned and aging."""
 
 from __future__ import annotations
 
 import logging
 import re
 from collections import Counter
+from datetime import datetime, timezone
 
 import pandas as pd
 import plotly.express as px
 import streamlit as st
 
+from auth import allowed
 from components.cards import page_header
 from config import JIRA_BASE_URL
 from services import jira_service
 from services.jira_service import JiraError
+from services.preference_service import DEFAULTS
 from services.rate_limit import RateLimitExceeded, limit_sensitive_api
-from services.sla_utils import badge_label, issue_badges
-from utils.errors import log_ignored, safe_message
+from services.sla_utils import issue_badges
+from utils.errors import safe_message
+from utils.navigation import PAGE_SETTINGS, goto
 
 logger = logging.getLogger(__name__)
 
 _KEY_RE = re.compile(r"^[A-Z][A-Z0-9_]{1,15}-\d{1,8}$")
 _STALE_DAYS = 14
 _TOP_N_PROJECTS = 12
-_SLA_BADGE_LEGEND = {
-    "overdue": "🔴 overdue",
-    "due_soon": "🟠 due soon",
-    "stale": "🟡 stale (no update 14d+)",
-    "blocked": "⛔ blocked",
+_REFRESH_AFTER_MIN = 10  # show a "data is old" hint after this long
+_BADGE_TEXT = {"overdue": "Overdue", "due_soon": "Due soon", "stale": "Stale", "aging": "Aging"}
+_BADGE_WEIGHT = {"overdue": 100, "due_soon": 50, "stale": 10, "aging": 5}
+_BADGE_HELP = {
+    "overdue": "Past its due date.",
+    "due_soon": "Due within 2 days.",
+    "stale": f"No update for {_STALE_DAYS}+ days.",
+    "aging": "No update for a week, or open for 30+ days.",
 }
+_PRIORITY_RANK = {"Highest": 0, "High": 1, "Medium": 2, "Low": 3, "Lowest": 4, "Unset": 5}
+# Semantic colours (status, not branding) for the SLA donut.
+_RED, _AMBER, _GREEN = "#dc2626", "#d97706", "#16a34a"
 
 
 # ---------------------------------------------------------------------------
@@ -45,522 +55,390 @@ def _valid_key(k: str) -> bool:
     return bool(_KEY_RE.match((k or "").strip().upper()))
 
 
-def _has_badge(it: dict, name: str) -> bool:
-    """Tolerant badge check — some backends return labels, not ids."""
-    try:
-        badges = issue_badges(it) or []
-    except Exception:
-        return False
-    for b in badges:
-        if isinstance(b, str) and (b == name or name in b.lower()):
-            return True
-    return False
-
-
 def _jira_url(key: str) -> str | None:
     if not _valid_key(key) or not JIRA_BASE_URL:
         return None
     return f"{JIRA_BASE_URL.rstrip('/')}/browse/{key}"
 
 
+def _badges(it: dict) -> list[str]:
+    try:
+        return list(issue_badges(it) or [])
+    except Exception:  # noqa: BLE001 - a bad date on one issue must not break the page
+        logger.debug("issue_badges failed for %s", it.get("key"), exc_info=True)
+        return []
+
+
 def urgency_score(issue: dict) -> int:
-    """Higher = more urgent. Used as primary sort key."""
-    score = 0
-    if _has_badge(issue, "overdue"):
-        score += 100
-    if _has_badge(issue, "due_soon"):
-        score += 50
-    if _has_badge(issue, "blocked"):
-        score += 25
-    if _has_badge(issue, "stale"):
-        score += 10
-    return score
+    """Higher = more urgent. Used as the primary sort key."""
+    return sum(_BADGE_WEIGHT.get(b, 0) for b in _badges(issue))
 
 
-def _load_queue(user, max_n: int, include_unassigned: bool = False) -> list[dict]:
+def _enrich(issues: list[dict]) -> list[dict]:
+    """Attach badge codes, readable flags and an urgency score without mutating the input."""
+    out = []
+    for it in issues:
+        codes = _badges(it)
+        out.append(
+            {
+                **it,
+                "_badges": codes,
+                "_flags": [_BADGE_TEXT.get(c, c) for c in codes],
+                "_urgency": sum(_BADGE_WEIGHT.get(c, 0) for c in codes),
+            }
+        )
+    return out
+
+
+def _scheme() -> str:
+    """'dark' or 'light' for chart colours (our dark mode is CSS, so Streamlit's own theme can't be trusted)."""
+    prefs = st.session_state.get("user_preferences") or DEFAULTS
+    theme = prefs.get("theme", DEFAULTS["theme"])
+    if theme in ("light", "dark"):
+        return theme
+    try:  # "system": the browser's colour scheme is what our CSS follows too
+        return "dark" if st.context.theme.type == "dark" else "light"
+    except Exception:  # noqa: BLE001
+        return "light"
+
+
+def _accent() -> str:
+    prefs = st.session_state.get("user_preferences") or DEFAULTS
+    return str(prefs.get("accent_color") or DEFAULTS["accent_color"])
+
+
+def _show(fig, height: int = 300) -> None:
+    fig.update_layout(
+        template="plotly_dark" if _scheme() == "dark" else "plotly_white",
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(0,0,0,0)",
+        margin={"l": 8, "r": 8, "t": 28, "b": 8},
+        height=height,
+        legend_title_text="",
+        font={"family": "DM Sans, Segoe UI, sans-serif"},
+    )
+    st.plotly_chart(fig, width="stretch", config={"displayModeBar": False})
+
+
+def _load_queue(user, max_n: int, include_unassigned: bool) -> list[dict] | None:
+    """Fetch the queue. Returns None on failure so a failed load is never cached as 'empty'."""
     try:
         limit_sensitive_api(user.id, "my_queue")
         with st.spinner("Loading your Jira queue…"):
-            if include_unassigned:
-                return (
-                    jira_service.fetch_my_queue(
-                        user.id,
-                        max_results=int(max_n),
-                        include_unassigned=True,
-                    )
-                    or []
+            return (
+                jira_service.fetch_my_queue(
+                    user.id, max_results=int(max_n), include_unassigned=include_unassigned
                 )
-            return jira_service.fetch_my_queue(user.id, max_results=int(max_n)) or []
+                or []
+            )
     except RateLimitExceeded as exc:
         st.warning(safe_message(exc))
     except JiraError as exc:
         st.error(safe_message(exc))
-    except TypeError:
-        # include_unassigned not supported by the service — degrade gracefully
-        st.warning(
-            "Backend does not support `include_unassigned` yet; "
-            "showing assigned issues only."
-        )
-        try:
-            return jira_service.fetch_my_queue(user.id, max_results=int(max_n)) or []
-        except Exception:
-            logger.exception("My queue load failed (fallback)")
-    except Exception:
+    except Exception:  # noqa: BLE001
         logger.exception("My queue load failed")
-        st.error("Could not load your queue. Check Jira connection in Settings.")
-    return []
+        st.error("Could not load your queue. Check your Jira connection in Personal settings.")
+    return None
 
 
-def _enrich(issues: list[dict]) -> list[dict]:
-    """Attach computed badge + urgency without mutating input."""
-    out = []
-    for it in issues:
-        badges = issue_badges(it) or []
-        out.append(
+def _queue_tickets(keys: list[str]) -> None:
+    """Remember tickets so the next Jira action dialog opens on them."""
+    keys = list(dict.fromkeys(k for k in keys if _valid_key(k)))
+    if not keys:
+        return
+    queued = st.session_state.get("mq_prefill_queue") or []
+    st.session_state["mq_prefill_queue"] = queued + [k for k in keys if k not in queued]
+    st.session_state["mq_prefill_ticket"] = keys[-1]
+    st.session_state["jira_last_ticket_global"] = keys[-1]
+    st.toast(f"Queued {len(keys)} ticket(s)")
+    st.rerun()
+
+
+def _minutes_since(moment: datetime) -> int:
+    return int((datetime.now(timezone.utc) - moment).total_seconds() // 60)
+
+
+def _days_since(it: dict) -> int | None:
+    for k in ("updated", "updated_at", "last_updated"):
+        v = it.get(k)
+        if not v:
+            continue
+        ts = pd.to_datetime(v, utc=True, errors="coerce")
+        if not pd.isna(ts):
+            return max(0, int((pd.Timestamp.now("UTC") - ts).days))
+    return None
+
+
+def _queue_frame(rows: list[dict]) -> pd.DataFrame:
+    return pd.DataFrame(
+        [
             {
-                **it,
-                "_badges": badges,
-                "_labels": [badge_label(b) for b in badges],
-                "_urgency": urgency_score(it),
+                "Key": _jira_url(it.get("key") or "") or (it.get("key") or ""),
+                "Summary": _safe_text(it.get("summary"), 160),
+                "Status": it.get("status") or "",
+                "Type": it.get("issuetype") or "",
+                "Priority": it.get("priority") or "",
+                "Due": it.get("duedate") or "",
+                "Flags": ", ".join(it.get("_flags") or []),
             }
-        )
-    return out
+            for it in rows
+        ],
+        columns=["Key", "Summary", "Status", "Type", "Priority", "Due", "Flags"],
+    )
+
+
+_TABLE_CONFIG = {
+    "Key": st.column_config.LinkColumn("Key", display_text=r"/browse/([A-Za-z0-9_-]+)$", width="small"),
+    "Summary": st.column_config.TextColumn("Summary", width="large"),
+    "Due": st.column_config.TextColumn("Due", width="small"),
+}
 
 
 # ---------------------------------------------------------------------------
 # render
 # ---------------------------------------------------------------------------
 def render(user) -> None:
-    page_header("📊 My Dashboard")
-    st.caption(
-        "Your open Jira issues (`assignee = currentUser()`), all projects. "
-        "Connect Jira under **Personal settings** if empty. "
-        "Click **🎫** on a row to queue it for the next Jira action dialog."
-    )
+    page_header("My Dashboard")
+    st.caption("Your open Jira issues across all projects. Connect Jira under Personal settings if this is empty.")
 
     # ---- controls ----
-    c1, c2, c3, c4 = st.columns([1, 1, 1, 3])
-    refresh = c1.button("🔄 Refresh", key=f"mq_refresh_{user.id}")
-    max_n = c2.slider("Max issues", 20, 200, 100, 10, key=f"mq_max_{user.id}")
-    show_unassigned = c3.checkbox(
-        "Include Unassigned",
-        value=False,
-        key=f"mq_unassigned_{user.id}",
-    )
+    c1, c2, c3, c4 = st.columns([1, 1.4, 1.6, 3], vertical_alignment="center")
+    refresh = c1.button("Refresh", key=f"mq_refresh_{user.id}", icon=":material/refresh:", width="stretch")
+    max_n = c2.selectbox("Max issues", [25, 50, 100, 150, 200], index=2, key=f"mq_max_{user.id}")
+    show_unassigned = c3.toggle("Include unassigned", value=False, key=f"mq_unassigned_{user.id}")
 
-    pending = st.session_state.get("mq_prefill_queue") or []
-    if pending:
-        c4.success(
-            f"🎫 **{len(pending)}** ticket(s) queued — last: "
-            f"`{_safe_text(pending[-1], 20)}`"
-        )
-        if c4.button("Clear queue", key=f"mq_clear_q_{user.id}"):
+    queued = st.session_state.get("mq_prefill_queue") or []
+    if queued:
+        c4.caption(f"{len(queued)} ticket(s) queued for the next Jira action. Last: {_safe_text(queued[-1], 20)}")
+        if c4.button("Clear queue", key=f"mq_clear_q_{user.id}", type="tertiary"):
             st.session_state["mq_prefill_queue"] = []
             st.rerun()
-    else:
-        c4.caption("No tickets queued for the next Jira action.")
 
     cache_key = f"my_queue_{user.id}_{max_n}_{show_unassigned}"
     if refresh or cache_key not in st.session_state:
-        # prune older queue caches for this user
-        for k in list(st.session_state.keys()):
-            if k.startswith(f"my_queue_{user.id}_") and k != cache_key:
-                del st.session_state[k]
-        st.session_state[cache_key] = _load_queue(
-            user, max_n, include_unassigned=show_unassigned
-        )
+        for k in [k for k in st.session_state if k.startswith(f"my_queue_{user.id}_") and k != cache_key]:
+            del st.session_state[k]  # drop caches for other settings
+        loaded = _load_queue(user, max_n, show_unassigned)
+        if loaded is not None:
+            st.session_state[cache_key] = {"issues": loaded, "at": datetime.now(timezone.utc)}
+    cached = st.session_state.get(cache_key) or {}
+    issues = _enrich(cached.get("issues") or [])
+    loaded_at = cached.get("at")
 
-    issues = _enrich(st.session_state.get(cache_key) or [])
+    if loaded_at:
+        minutes = _minutes_since(loaded_at)
+        text = "Updated just now" if minutes < 1 else f"Updated {minutes} min ago"
+        c4.caption(text + (". Consider refreshing." if minutes >= _REFRESH_AFTER_MIN else ""))
 
     if not issues:
-        st.info("No open issues assigned to you, or Jira is not connected.")
-        if st.button("🔗 Open Jira Settings", key=f"mq_goto_{user.id}"):
-            try:
-                st.session_state["nav_target"] = "settings_jira"
-                st.rerun()
-            except Exception:
-                log_ignored("my_dashboard.open_jira_settings")
+        st.info("No open issues to show. Either nothing is assigned to you, or Jira is not connected.")
+        if st.button("Open Jira settings", key=f"mq_goto_{user.id}", icon=":material/settings:"):
+            goto(PAGE_SETTINGS)
         return
 
     dash = jira_service.aggregate_queue_dashboard(issues) or {}
 
-    # ---- KPI row ----
-    n_overdue = sum(1 for it in issues if _has_badge(it, "overdue"))
-    n_stale = sum(1 for it in issues if _has_badge(it, "stale"))
-    n_due_soon = sum(1 for it in issues if _has_badge(it, "due_soon"))
-    n_blocked = sum(1 for it in issues if _has_badge(it, "blocked"))
-    n_unassigned = sum(1 for it in issues if not it.get("assignee"))
-    n_assigned = len(issues) - n_unassigned
+    # ---- KPIs ----
+    def count(code: str) -> int:
+        return sum(1 for it in issues if code in it["_badges"])
 
-    m1, m2, m3, m4, m5, m6 = st.columns(6)
-    m1.metric("Assigned", n_assigned)
-    m2.metric("Unassigned", n_unassigned)
-    m3.metric("🔴 Overdue", n_overdue)
-    m4.metric("🟠 Due soon", n_due_soon)
-    m5.metric(f"🟡 Stale ({_STALE_DAYS}d+)", n_stale)
-    m6.metric("⛔ Blocked", n_blocked)
+    kpis = [
+        ("Open issues", len(issues), None),
+        ("Overdue", count("overdue"), _BADGE_HELP["overdue"]),
+        ("Due soon", count("due_soon"), _BADGE_HELP["due_soon"]),
+        ("Stale", count("stale"), _BADGE_HELP["stale"]),
+        ("Unassigned", sum(1 for it in issues if not it.get("assignee")), "Open issues nobody owns yet."),
+        ("Projects", len({it.get("project_key") or "" for it in issues}), None),
+    ]
+    for col, (label, value, help_text) in zip(st.columns(len(kpis)), kpis):
+        col.metric(label, value, help=help_text, border=True)
 
-    with st.expander("Badge legend", expanded=False):
-        for _k, v in _SLA_BADGE_LEGEND.items():
-            st.caption(v)
+    overview, queue_tab, unassigned_tab, aging_tab = st.tabs(["Overview", "My queue", "Unassigned", "Aging"])
 
-    tab_charts, tab_queue, tab_unassigned, tab_aging = st.tabs(
-        ["📈 Charts", "🎯 My Queue", "📭 Unassigned", "⏳ Aging"]
-    )
-
-    # ==================================================================
-    # Charts
-    # ==================================================================
-    with tab_charts:
-        # ---- SLA donut ----
-        st.subheader("SLA Health")
-        healthy = max(len(issues) - n_overdue - n_due_soon, 0)
-        sla_df = pd.DataFrame(
-            {
-                "Status": ["Overdue", "Due Soon", "Healthy"],
-                "Count": [n_overdue, n_due_soon, healthy],
-            }
-        )
-        if sla_df["Count"].sum() > 0:
-            fig = px.pie(
-                sla_df,
-                names="Status",
-                values="Count",
-                hole=0.6,
-                color="Status",
-                color_discrete_map={
-                    "Overdue": "red",
-                    "Due Soon": "orange",
-                    "Healthy": "green",
-                },
+    # ======================================================================= overview
+    with overview:
+        left, right = st.columns(2)
+        n_over, n_soon = count("overdue"), count("due_soon")
+        with left:
+            st.markdown("##### SLA health")
+            sla = pd.DataFrame(
+                {
+                    "Status": ["Overdue", "Due soon", "Healthy"],
+                    "Count": [n_over, n_soon, max(len(issues) - n_over - n_soon, 0)],
+                }
             )
-            st.plotly_chart(fig, use_container_width=True)
-        else:
-            st.caption("No SLA data.")
+            _show(
+                px.pie(
+                    sla, names="Status", values="Count", hole=0.6, color="Status",
+                    color_discrete_map={"Overdue": _RED, "Due soon": _AMBER, "Healthy": _GREEN},
+                )
+            )
+        with right:
+            st.markdown("##### Due dates")
+            due = dash.get("due_buckets") or {}
+            if due:
+                ddf = pd.DataFrame({"Bucket": list(due), "Issues": list(due.values())})
+                _show(px.bar(ddf, x="Bucket", y="Issues", color_discrete_sequence=[_accent()]))
+            else:
+                st.caption("No due-date data.")
 
-        # ---- Project / status treemap ----
+        st.markdown("##### Issues by project and status")
         flat = dash.get("flat_project_status") or []
-        st.subheader("Issues by project & status")
         if flat and {"project", "status", "count"}.issubset(flat[0].keys()):
             df = pd.DataFrame(flat)
-            projects_sorted = (
-                df.groupby("project")["count"].sum().sort_values(ascending=False)
+            totals = df.groupby("project")["count"].sum().sort_values(ascending=False)
+            only_top = len(totals) > _TOP_N_PROJECTS and st.toggle(
+                f"Only the top {_TOP_N_PROJECTS} projects", value=True, key=f"mq_top_projects_{user.id}"
             )
-            top_projects = list(projects_sorted.index[:_TOP_N_PROJECTS])
-            only_top = st.checkbox(
-                f"Show only top {_TOP_N_PROJECTS} projects",
-                value=len(projects_sorted) > _TOP_N_PROJECTS,
-                key=f"mq_top_projects_{user.id}",
+            plot_df = df[df["project"].isin(list(totals.index[:_TOP_N_PROJECTS]))] if only_top else df
+            kind = (
+                st.segmented_control(
+                    "Chart", ["Stacked bar", "Treemap", "Table"], default="Stacked bar",
+                    key=f"mq_chart_kind_{user.id}", label_visibility="collapsed",
+                )
+                or "Stacked bar"
             )
-            plot_df = df[df["project"].isin(top_projects)] if only_top else df
-            pivot = plot_df.pivot_table(
-                index="project",
-                columns="status",
-                values="count",
-                aggfunc="sum",
-                fill_value=0,
-            )
-            chart_kind = st.radio(
-                "Chart type",
-                ["Treemap", "Stacked bar", "Grouped bar", "Heatmap (table)"],
-                horizontal=True,
-                key=f"mq_chart_kind_{user.id}",
-            )
-            if chart_kind == "Heatmap (table)":
-                st.dataframe(pivot, width="stretch")
-            elif chart_kind == "Treemap":
-                tmp = plot_df.copy()
-                if not tmp.empty and (tmp["count"] > 0).any():
-                    tmp["count"] = tmp["count"].astype(float).clip(lower=0.0)
-                    fig = px.treemap(
-                        tmp,
-                        path=["project", "status"],
-                        values="count",
-                        color="count",
-                    )
-                    st.plotly_chart(fig, use_container_width=True)
-                else:
-                    st.caption("No nonzero data to plot.")
-            else:
-                st.bar_chart(pivot, stack=chart_kind == "Stacked bar")
-            with st.expander("Raw table"):
+            pivot = plot_df.pivot_table(index="project", columns="status", values="count", aggfunc="sum", fill_value=0)
+            if kind == "Table":
                 st.dataframe(pivot, width="stretch")
                 st.download_button(
-                    "⬇️ Download CSV",
-                    data=pivot.to_csv().encode(),
-                    file_name="my_queue_project_status.csv",
-                    mime="text/csv",
-                    key=f"mq_dl_ps_{user.id}",
+                    "Download CSV", data=pivot.to_csv().encode(), file_name="my_queue_project_status.csv",
+                    mime="text/csv", key=f"mq_dl_ps_{user.id}", icon=":material/download:",
                 )
+            elif kind == "Treemap":
+                _show(px.treemap(plot_df, path=["project", "status"], values="count"), height=360)
+            else:
+                _show(px.bar(plot_df, x="project", y="count", color="status"), height=340)
         else:
-            st.caption("No project/status data available.")
+            st.caption("No project or status data.")
 
-        st.subheader("Status distribution")
-        status_counts = Counter(it.get("status") or "—" for it in issues)
-        if status_counts:
-            sdf = pd.DataFrame(
-                {
-                    "status": list(status_counts.keys()),
-                    "count": list(status_counts.values()),
-                }
-            ).set_index("status")
-            st.bar_chart(sdf)
-        else:
-            st.caption("No status data.")
+        a, b = st.columns(2)
+        with a:
+            st.markdown("##### Status")
+            sc = Counter(it.get("status") or "Unknown" for it in issues)
+            _show(
+                px.bar(
+                    pd.DataFrame({"Status": list(sc), "Issues": list(sc.values())}), x="Issues", y="Status",
+                    orientation="h", color_discrete_sequence=[_accent()],
+                )
+            )
+        with b:
+            st.markdown("##### Priority")
+            pc = Counter(it.get("priority") or "Unset" for it in issues)
+            order = sorted(pc, key=lambda p: _PRIORITY_RANK.get(p, 9))
+            _show(
+                px.bar(
+                    pd.DataFrame({"Priority": order, "Issues": [pc[p] for p in order]}), x="Priority", y="Issues",
+                    color_discrete_sequence=[_accent()],
+                )
+            )
 
-        st.subheader("Due dates")
-        due = dash.get("due_buckets") or {}
-        if due:
-            due_df = pd.DataFrame(
-                {"bucket": list(due.keys()), "count": list(due.values())}
-            ).set_index("bucket")
-            st.bar_chart(due_df)
-            overdue = due.get("Overdue") or 0
-            if overdue:
-                st.warning(f"**{overdue}** issue(s) overdue.")
-            with st.expander("Due-date breakdown"):
-                st.dataframe(due_df, width="stretch")
+        with st.expander("What the flags mean"):
+            for code, text in _BADGE_HELP.items():
+                st.markdown(f"**{_BADGE_TEXT[code]}** - {text}")
 
-        st.subheader("Priority mix")
-        prio = Counter((it.get("priority") or "Unset") for it in issues)
-        if prio:
-            p_df = pd.DataFrame(
-                {"priority": list(prio.keys()), "count": list(prio.values())}
-            ).set_index("priority")
-            st.bar_chart(p_df)
-
-    # ==================================================================
-    # Queue
-    # ==================================================================
-    with tab_queue:
+    # ======================================================================= queue
+    with queue_tab:
         f1, f2, f3, f4 = st.columns(4)
-        statuses = sorted({it.get("status") or "—" for it in issues})
-        types = sorted({it.get("type") or "—" for it in issues})
-        projects = sorted(
-            {(it.get("key") or "").split("-", 1)[0] for it in issues if it.get("key")}
+        pick_status = f1.multiselect(
+            "Status", sorted({it.get("status") or "Unknown" for it in issues}), key=f"mq_fs_{user.id}"
         )
-
-        pick_status = f1.multiselect("Status", statuses, key=f"mq_fs_{user.id}")
-        pick_type = f2.multiselect("Type", types, key=f"mq_ft_{user.id}")
-        pick_proj = f3.multiselect("Project", projects, key=f"mq_fp_{user.id}")
-        only_overdue = f4.checkbox("Only overdue / due soon", key=f"mq_fod_{user.id}")
-
-        def _keep(it: dict) -> bool:
-            if pick_status and (it.get("status") or "—") not in pick_status:
-                return False
-            if pick_type and (it.get("type") or "—") not in pick_type:
-                return False
-            if pick_proj and ((it.get("key") or "").split("-", 1)[0] not in pick_proj):
-                return False
-            if only_overdue and not (
-                _has_badge(it, "overdue") or _has_badge(it, "due_soon")
-            ):
-                return False
-            return True
-
-        filtered = [it for it in issues if _keep(it)]
-
-        # ---- sort: urgency first, user-selected as tiebreaker ----
-        sort_key = st.radio(
-            "Sort by",
-            ["Urgency", "Due date", "Priority", "Status", "Key"],
-            horizontal=True,
-            key=f"mq_sort_{user.id}",
+        pick_type = f2.multiselect(
+            "Type", sorted({it.get("issuetype") or "Unknown" for it in issues}), key=f"mq_ft_{user.id}"
         )
-        prio_rank = {
-            "Highest": 0,
-            "High": 1,
-            "Medium": 2,
-            "Low": 3,
-            "Lowest": 4,
-            "Unset": 5,
+        pick_proj = f3.multiselect(
+            "Project", sorted({it.get("project_key") or "" for it in issues}), key=f"mq_fp_{user.id}"
+        )
+        sort_key = f4.selectbox("Sort by", ["Urgency", "Due date", "Priority", "Status", "Key"], key=f"mq_sort_{user.id}")
+        only_attention = st.toggle("Only overdue or due soon", key=f"mq_fod_{user.id}")
+
+        def keep(it: dict) -> bool:
+            return (
+                (not pick_status or (it.get("status") or "Unknown") in pick_status)
+                and (not pick_type or (it.get("issuetype") or "Unknown") in pick_type)
+                and (not pick_proj or (it.get("project_key") or "") in pick_proj)
+                and (not only_attention or "overdue" in it["_badges"] or "due_soon" in it["_badges"])
+            )
+
+        shown = [it for it in issues if keep(it)]
+        sorters = {
+            "Urgency": lambda it: (-it["_urgency"], it.get("key") or ""),
+            "Due date": lambda it: (it.get("duedate") or "9999-99-99", -it["_urgency"]),
+            "Priority": lambda it: (_PRIORITY_RANK.get(it.get("priority") or "Unset", 9), -it["_urgency"]),
+            "Status": lambda it: ((it.get("status") or "").lower(), -it["_urgency"]),
+            "Key": lambda it: it.get("key") or "",
         }
-        if sort_key == "Urgency":
-            filtered.sort(key=lambda it: (-it.get("_urgency", 0), it.get("key") or ""))
-        elif sort_key == "Due date":
-            filtered.sort(
-                key=lambda it: (
-                    -it.get("_urgency", 0),
-                    it.get("duedate") or "9999-99-99",
-                )
-            )
-        elif sort_key == "Priority":
-            filtered.sort(
-                key=lambda it: (
-                    -it.get("_urgency", 0),
-                    prio_rank.get(it.get("priority") or "Unset", 9),
-                )
-            )
-        elif sort_key == "Status":
-            filtered.sort(
-                key=lambda it: (
-                    -it.get("_urgency", 0),
-                    (it.get("status") or "").lower(),
-                )
-            )
-        elif sort_key == "Key":
-            filtered.sort(key=lambda it: it.get("key") or "")
+        shown.sort(key=sorters[sort_key])
+        st.caption(f"{len(shown)} of {len(issues)} issues. Select rows to queue them for the Jira action dialog.")
 
-        st.caption(f"{len(filtered)} of {len(issues)} issues shown.")
-
-        # ---- bulk pre-fill ----
-        if filtered:
-            keys_filtered = [it["key"] for it in filtered if _valid_key(it.get("key"))]
-            b1, b2 = st.columns([1, 3])
+        if shown:
+            frame = _queue_frame(shown)
+            event = st.dataframe(
+                frame, hide_index=True, width="stretch", column_config=_TABLE_CONFIG,
+                on_select="rerun", selection_mode="multi-row", key=f"mq_table_{user.id}",
+            )
+            picked = [shown[i].get("key") or "" for i in (event.selection.rows if event else [])]
+            b1, b2, b3 = st.columns([1.3, 1.3, 3])
             if b1.button(
-                f"🎫 Queue all {len(keys_filtered)}",
-                key=f"mq_queue_all_{user.id}",
-                disabled=not keys_filtered,
+                f"Queue selected ({len(picked)})", key=f"mq_queue_sel_{user.id}", disabled=not picked,
+                icon=":material/playlist_add:", width="stretch",
             ):
-                st.session_state["mq_prefill_queue"] = (
-                    st.session_state.get("mq_prefill_queue") or []
-                ) + keys_filtered
-                st.session_state["mq_prefill_ticket"] = keys_filtered[-1]
-                st.session_state["jira_last_ticket_global"] = keys_filtered[-1]
-                st.toast(f"Queued {len(keys_filtered)} ticket(s)")
-                st.rerun()
-
-        # ---- list ----
-        tree = jira_service.group_queue_by_project_type(filtered)
-        for project_key in sorted(tree.keys()):
-            types_map = tree[project_key]
-            n_proj = sum(len(v) for v in types_map.values())
-            with st.expander(
-                f"**{_safe_text(project_key, 24)}** ({n_proj})",
-                expanded=n_proj <= 8,
+                _queue_tickets(picked)
+            all_keys = [it.get("key") or "" for it in shown if _valid_key(it.get("key") or "")]
+            if b2.button(
+                f"Queue all ({len(all_keys)})", key=f"mq_queue_all_{user.id}", disabled=not all_keys,
+                icon=":material/playlist_add_check:", width="stretch",
             ):
-                for itype in sorted(types_map.keys()):
-                    rows = types_map[itype]
-                    st.markdown(f"**{_safe_text(itype, 40)}** · {len(rows)}")
-                    for it in rows:
-                        key = it.get("key") or ""
-                        due = _safe_text(it.get("duedate") or "—", 12)
-                        badge_txt = " ".join(it.get("_labels") or []) or "—"
-                        cols = st.columns([1.4, 3.2, 1.2, 1.2, 1.4, 0.7, 0.7, 0.7])
-                        cols[0].markdown(f"`{_safe_text(key, 20)}`")
-                        cols[1].caption(_safe_text(it.get("summary") or ""))
-                        cols[2].caption(_safe_text(it.get("status") or ""))
-                        cols[3].caption(f"Due {due}")
-                        cols[4].caption(badge_txt)
-
-                        if cols[5].button(
-                            "🎫",
-                            key=f"mq_open_{user.id}_{key}",
-                            help="Pre-fill this ticket for the next Jira action",
-                        ):
-                            q = st.session_state.get("mq_prefill_queue") or []
-                            if key and key not in q:
-                                q.append(key)
-                            st.session_state["mq_prefill_queue"] = q
-                            st.session_state["mq_prefill_ticket"] = key
-                            st.session_state["jira_last_ticket_global"] = key
-                            st.toast(f"Queued {key}")
-
-                        if cols[6].button(
-                            "🔗",
-                            key=f"mq_link_{user.id}_{key}",
-                            help="Open in Jira",
-                        ):
-                            url = _jira_url(key)
-                            if url:
-                                st.markdown(f"[Open {_safe_text(key)} ↗]({url})")
-                            else:
-                                st.warning("Jira base URL not configured.")
-
-                        if cols[7].button(
-                            "📌",
-                            key=f"mq_pin_{user.id}_{key}",
-                            help="Show raw JSON (debug)",
-                        ):
-                            with st.popover(f"Raw {_safe_text(key, 20)}"):
-                                st.json(it)
-                st.markdown("---")
-
-    # ==================================================================
-    # Unassigned
-    # ==================================================================
-    with tab_unassigned:
-        unassigned = [i for i in issues if not i.get("assignee")]
-        if not unassigned:
-            st.info("No unassigned tickets.")
+                _queue_tickets(all_keys)
+            b3.download_button(
+                "Download CSV", data=frame.to_csv(index=False).encode(), file_name="my_queue.csv", mime="text/csv",
+                key=f"mq_dl_queue_{user.id}", icon=":material/download:",
+            )
         else:
-            df = pd.DataFrame(
-                [
-                    {
-                        "Key": i.get("key"),
-                        "Summary": _safe_text(i.get("summary") or ""),
-                        "Project": i.get("project")
-                        or (i.get("key") or "").split("-", 1)[0],
-                        "Status": i.get("status"),
-                        "Priority": i.get("priority"),
-                        "Due": i.get("duedate"),
-                    }
-                    for i in unassigned
-                ]
-            )
-            st.dataframe(df, width="stretch", hide_index=True)
+            st.info("No issues match these filters.")
+
+        if allowed(user.role, "view_audit") and shown:  # raw Jira payloads are for administrators only
+            with st.expander("Raw issue payload (administrators)"):
+                raw_key = st.selectbox("Issue", [it.get("key") for it in shown], key=f"mq_raw_{user.id}")
+                st.json(next((it for it in shown if it.get("key") == raw_key), {}))
+
+    # ======================================================================= unassigned
+    with unassigned_tab:
+        unassigned = [it for it in issues if not it.get("assignee")]
+        if not unassigned:
+            st.info("No unassigned tickets. Turn on Include unassigned above to load them.")
+        else:
+            uframe = _queue_frame(sorted(unassigned, key=lambda it: -it["_urgency"]))
+            st.dataframe(uframe, hide_index=True, width="stretch", column_config=_TABLE_CONFIG)
             st.download_button(
-                "⬇️ Download unassigned CSV",
-                data=df.to_csv(index=False).encode(),
-                file_name="my_queue_unassigned.csv",
-                mime="text/csv",
-                key=f"mq_dl_unassigned_{user.id}",
+                "Download CSV", data=uframe.to_csv(index=False).encode(), file_name="my_queue_unassigned.csv",
+                mime="text/csv", key=f"mq_dl_unassigned_{user.id}", icon=":material/download:",
             )
 
-    # ==================================================================
-    # Aging
-    # ==================================================================
-    with tab_aging:
-        st.subheader("Time since last update")
-
-        def _days_since(it: dict) -> int | None:
-            for k in ("updated", "updated_at", "last_updated"):
-                v = it.get(k)
-                if not v:
-                    continue
-                try:
-                    ts = pd.to_datetime(v, utc=True, errors="coerce")
-                    if pd.isna(ts):
-                        continue
-                    return max(0, int((pd.Timestamp.utcnow() - ts).days))
-                except Exception:
-                    continue
-            return None
-
-        buckets = {"0-2d": 0, "3-7d": 0, "8-14d": 0, "15-30d": 0, "30d+": 0}
+    # ======================================================================= aging
+    with aging_tab:
+        st.markdown("##### Time since last update")
+        buckets = {"0-2 days": 0, "3-7 days": 0, "8-14 days": 0, "15-30 days": 0, "30+ days": 0}
         rows = []
         for it in issues:
             d = _days_since(it)
             if d is None:
                 continue
-            if d <= 2:
-                buckets["0-2d"] += 1
-            elif d <= 7:
-                buckets["3-7d"] += 1
-            elif d <= 14:
-                buckets["8-14d"] += 1
-            elif d <= 30:
-                buckets["15-30d"] += 1
-            else:
-                buckets["30d+"] += 1
-            rows.append(
-                {
-                    "key": it.get("key"),
-                    "days_since_update": d,
-                    "status": it.get("status"),
-                }
+            label = (
+                "0-2 days" if d <= 2 else "3-7 days" if d <= 7 else "8-14 days" if d <= 14
+                else "15-30 days" if d <= 30 else "30+ days"
             )
-
+            buckets[label] += 1
+            rows.append({"Key": it.get("key"), "Days since update": d, "Status": it.get("status")})
         if rows:
-            adf = pd.DataFrame(rows).set_index("key")
-            st.dataframe(
-                adf.sort_values("days_since_update", ascending=False),
-                width="stretch",
+            _show(
+                px.bar(
+                    pd.DataFrame({"Age": list(buckets), "Issues": list(buckets.values())}), x="Age", y="Issues",
+                    color_discrete_sequence=[_accent()],
+                )
             )
-            st.bar_chart(
-                pd.DataFrame(
-                    {"bucket": list(buckets), "count": list(buckets.values())}
-                ).set_index("bucket")
+            st.dataframe(
+                pd.DataFrame(rows).sort_values("Days since update", ascending=False), hide_index=True, width="stretch"
             )
         else:
-            st.caption("No update timestamps available on your Jira payload.")
+            st.caption("Your Jira payload has no update timestamps.")

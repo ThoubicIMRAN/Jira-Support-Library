@@ -3,17 +3,96 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <style>
+      /* Colours arrive from the app's theme tokens (see components/passkey_flow.py). */
+      :root {
+        color-scheme: light dark;
+        --bg: #ffffff;
+        --text: #111827;
+        --muted: #4b5675;
+        --border: #c5d0e8;
+        --accent: #0c46ce;
+        --radius: 8px;
+      }
+      :root[data-scheme="dark"] {
+        color-scheme: dark;
+      }
+      :root[data-scheme="light"] {
+        color-scheme: light;
+      }
+      html,
+      body {
+        margin: 0;
+        background: transparent;
+        color: var(--text);
+        font: 14px/1.4 system-ui, "Segoe UI", sans-serif;
+      }
+      button {
+        width: 100%;
+        min-height: 44px;
+        padding: 0 16px;
+        border: 1px solid var(--accent);
+        border-radius: var(--radius);
+        background: var(--accent);
+        color: #fff;
+        font: inherit;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      button:hover:not(:disabled) {
+        filter: brightness(1.08);
+      }
+      button:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+      button:disabled {
+        opacity: 0.6;
+        cursor: progress;
+      }
+      #passkey-status {
+        margin: 8px 0 0;
+        min-height: 1.4em;
+        color: var(--muted);
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        button {
+          transition: filter 0.15s ease;
+        }
+      }
+    </style>
   </head>
   <body>
     <button id="passkey-action" type="button">Continue</button>
     <p id="passkey-status" role="status" aria-live="polite"></p>
     <script>
       const action = document.getElementById("passkey-action");
-      const status = document.getElementById("passkey-status");
+      const statusLine = document.getElementById("passkey-status");
+      const root = document.documentElement;
       let config = null;
 
       function send(type, extra = {}) {
         window.parent.postMessage({ isStreamlitMessage: true, type, ...extra }, "*");
+      }
+
+      function applyTheme(theme) {
+        if (!theme) return;
+        const palette = theme.palettes || {};
+        const scheme =
+          theme.mode === "dark" || theme.mode === "light"
+            ? theme.mode
+            : window.matchMedia("(prefers-color-scheme: dark)").matches
+              ? "dark"
+              : "light";
+        root.dataset.scheme = scheme;
+        const colours = palette[scheme] || {};
+        const set = (name, value) => value && root.style.setProperty(name, value);
+        set("--text", colours.text);
+        set("--muted", colours.text2);
+        set("--border", colours.border);
+        set("--accent", theme.accent);
+        set("--radius", Number.isFinite(theme.radius) ? `${theme.radius}px` : null);
       }
 
       function decodeBase64Url(value) {
@@ -31,7 +110,19 @@
         return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
       }
 
+      // Preferred: the browser's own JSON helpers. Fallback: manual conversion for older browsers.
       function publicKeyOptions(options, mode) {
+        const parser =
+          mode === "registration"
+            ? PublicKeyCredential.parseCreationOptionsFromJSON
+            : PublicKeyCredential.parseRequestOptionsFromJSON;
+        if (typeof parser === "function") {
+          try {
+            return parser.call(PublicKeyCredential, options);
+          } catch {
+            /* fall through to the manual conversion */
+          }
+        }
         const publicKey = { ...options, challenge: decodeBase64Url(options.challenge) };
         if (mode === "registration") {
           publicKey.user = { ...options.user, id: decodeBase64Url(options.user.id) };
@@ -51,6 +142,9 @@
       }
 
       function serializeCredential(credential, mode) {
+        if (typeof credential.toJSON === "function") {
+          return credential.toJSON();
+        }
         const response = credential.response;
         const serializedResponse = {
           clientDataJSON: encodeBase64Url(response.clientDataJSON),
@@ -105,19 +199,44 @@
         return null;
       }
 
+      function unsupportedReason() {
+        if (!window.isSecureContext) {
+          return "Passkeys require a secure HTTPS connection (localhost is allowed for development).";
+        }
+        if (!window.PublicKeyCredential || !navigator.credentials) {
+          return "This browser does not support passkeys.";
+        }
+        return null;
+      }
+
+      // Tell the browser/password manager that a passkey it still holds is no longer known to the
+      // server (for example, it was deleted), so it can be removed from the user's device list.
+      async function signalUnknownCredential() {
+        const api = window.PublicKeyCredential && PublicKeyCredential.signalUnknownCredential;
+        if (typeof api !== "function" || !config.rp_id || !config.credential_id) return;
+        try {
+          await PublicKeyCredential.signalUnknownCredential({
+            rpId: config.rp_id,
+            credentialId: config.credential_id,
+          });
+        } catch {
+          /* best effort: unsupported or blocked signals must never affect sign-in */
+        }
+      }
+
       action.addEventListener("click", async () => {
-        if (!config || !window.isSecureContext || !navigator.credentials) {
-          status.textContent =
-            "Passkeys require a secure HTTPS connection (localhost is allowed for development).";
+        const unsupported = unsupportedReason();
+        if (!config || unsupported) {
+          statusLine.textContent = unsupported || "Passkeys are not ready yet. Please try again.";
           return;
         }
         const configurationError = validateRelyingParty();
         if (configurationError) {
-          status.textContent = configurationError;
+          statusLine.textContent = configurationError;
           return;
         }
         action.disabled = true;
-        status.textContent = "Waiting for your authenticator…";
+        statusLine.textContent = "Waiting for your authenticator…";
         try {
           const credentialOptions = publicKeyOptions(config.options, config.mode);
           const credential =
@@ -131,7 +250,7 @@
             value: serializeCredential(credential, config.mode),
             dataType: "json",
           });
-          status.textContent = "Passkey verified. Saving…";
+          statusLine.textContent = "Passkey verified. Saving…";
         } catch (error) {
           const errorName = error && typeof error.name === "string" ? error.name : "UnknownError";
           const messages = {
@@ -144,7 +263,7 @@
             InvalidStateError: "This passkey is already registered. Try a different authenticator.",
             TypeError: "The passkey options are invalid. Check the relying-party configuration.",
           };
-          status.textContent = `${messages[errorName] || "The passkey request failed. Check your authenticator and try again."} (${errorName})`;
+          statusLine.textContent = `${messages[errorName] || "The passkey request failed. Check your authenticator and try again."} (${errorName})`;
         } finally {
           action.disabled = false;
         }
@@ -159,8 +278,21 @@
           return;
         }
         config = event.data.args;
+        applyTheme(config.theme);
+        if (config.mode === "signal_unknown") {
+          // Headless: no button, just the signal.
+          action.hidden = true;
+          signalUnknownCredential();
+          send("streamlit:setFrameHeight", { height: 0 });
+          return;
+        }
+        action.hidden = false;
         action.textContent =
           config.mode === "registration" ? "Set up passkey" : "Sign in with passkey";
+        const unsupported = unsupportedReason();
+        if (unsupported) {
+          statusLine.textContent = unsupported;
+        }
         send("streamlit:setFrameHeight", { height: 100 });
       });
 

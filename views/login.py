@@ -37,7 +37,9 @@ from services.passkey_service import (
     ORIGIN as PASSKEY_ORIGIN,
 )
 from services.passkey_service import (
+    RP_ID,
     WEBAUTHN_ENABLED,
+    credential_known,
     finish_authentication,
     start_authentication,
 )
@@ -290,10 +292,10 @@ def create_account_screen() -> None:
     st.caption("Creates a standard user account. An administrator must give it access to project libraries.")
 
     with st.form("create_account"):
-        email = st.text_input("Email *", placeholder="you@company.com")
-        full_name = st.text_input("Full name *")
-        password = st.text_input("Password *", type="password")
-        confirm = st.text_input("Confirm password *", type="password")
+        email = st.text_input("Email *", placeholder="you@company.com", autocomplete="email")
+        full_name = st.text_input("Full name *", autocomplete="name")
+        password = st.text_input("Password *", type="password", autocomplete="new-password")
+        confirm = st.text_input("Confirm password *", type="password", autocomplete="new-password")
         submit = st.form_submit_button("Create account", type="primary", use_container_width=True)
 
     if submit:
@@ -404,15 +406,20 @@ def _render_sign_in() -> None:
     prefill = st.session_state.pop("login_prefill_username", "")
 
     with st.form("login_form", clear_on_submit=False):
-        email = st.text_input("Email *", value=prefill, placeholder="Enter your email")
+        email = st.text_input(
+            "Email *", value=prefill, placeholder="Enter your email", autocomplete="username"
+        )
         password = st.text_input(
-            "Password *", type="password", placeholder="Enter your password"
+            "Password *",
+            type="password",
+            placeholder="Enter your password",
+            autocomplete="current-password",  # Streamlit's default (new-password) stops managers filling it
         )
         remember = st.checkbox(
             "Remember me", value=False, help="Stay signed in on this device"
         )
         submitted = st.form_submit_button(
-            "Continue", type="primary", use_container_width=True
+            "Sign in", type="primary", use_container_width=True
         )
 
     if submitted:
@@ -432,7 +439,8 @@ def _render_sign_in() -> None:
         '<div class="jsl-section-label">Or login with:</div>', unsafe_allow_html=True
     )
     if st.button(
-        "🔑  Passkey",
+        "Passkey",
+        icon=":material/passkey:",
         use_container_width=True,
         key="passkey_btn",
         disabled=not WEBAUTHN_ENABLED,
@@ -470,6 +478,13 @@ def _render_sign_in() -> None:
             if not isinstance(result, dict) or pending is None:
                 st.error("Passkey sign-in could not be completed. Please try again.")
             else:
+                offered_id = str(result.get("id") or "")
+                if offered_id and not credential_known(offered_id):
+                    # The browser offered a passkey the server no longer has: ask it to forget it.
+                    passkey_flow(
+                        mode="signal_unknown", rp_id=RP_ID, credential_id=offered_id,
+                        key=f"passkey_signal_{offered_id[:16]}",
+                    )
                 try:
                     user = finish_authentication(result, pending["challenge"])
                 except Exception:  # noqa: BLE001

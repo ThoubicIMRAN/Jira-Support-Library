@@ -272,6 +272,17 @@ def start_authentication(username: str | None = None) -> dict:
     }
 
 
+def credential_known(credential_id: str) -> bool:
+    """True if ``credential_id`` is a registered passkey (used to signal stale passkeys to the browser)."""
+    if not credential_id:
+        return False
+    with SessionLocal() as db:
+        return (
+            db.scalar(select(WebAuthnCredential.id).where(WebAuthnCredential.credential_id == credential_id))
+            is not None
+        )
+
+
 def finish_authentication(credential: dict, expected_challenge: str) -> Optional[User]:
     """Verify assertion and return the User on success."""
     _require_enabled()

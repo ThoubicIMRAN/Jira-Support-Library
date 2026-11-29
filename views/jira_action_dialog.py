@@ -560,9 +560,15 @@ def jira_action_dialog(
         else "A transition chain is selected. Choose None above to pick transitions by hand.",
     )
     if preset_steps:
-        transition_chain = preset_chain(preset_steps)
-        t2.caption("Steps: " + " \u2192 ".join(preset_steps))
-        chain_problem = first_step_problem(preset_steps, transitions)
+        transition_chain = preset_chain(preset_steps, issue.get("status"))
+        remaining = [label for _id, label in transition_chain]
+        here = _safe_text(issue.get("status") or "", 40)
+        t2.caption(
+            f"From {here}: " + (" \u2192 ".join(remaining) if remaining else "nothing to do, the ticket is already there")
+            if here
+            else "Steps: " + " \u2192 ".join(preset_steps)
+        )
+        chain_problem = first_step_problem(remaining, transitions)
         if chain_problem:
             t2.warning(_safe_text(chain_problem, 300))
     else:

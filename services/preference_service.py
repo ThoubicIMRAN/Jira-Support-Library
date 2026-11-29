@@ -268,7 +268,7 @@ def preference_css(
 
     shared = (
         f"--accent:{prefs['accent_color']};"
-        f"--sans:'{prefs['font_family']}','DM Sans','Segoe UI',system-ui,sans-serif;"
+        f"--sans:'{prefs['font_family']}','DM Sans','DM Sans Fallback','Segoe UI',system-ui,sans-serif;"
         f"--rc:{radius}px;--r:{radius + 2}px;--r2:{radius * 2}px;"
         f"--density-pad:{_DENSITY_PADDING[prefs['density']]};"
         f"--code-size:{prefs['code_font_size']}px;"
@@ -291,8 +291,9 @@ def preference_css(
     extras = f"html{{font-size:{prefs['font_scale']}%;}}"
     if prefs["reduce_motion"]:
         extras += (
-            "*,*::before,*::after{animation:none!important;"
-            "transition:none!important;scroll-behavior:auto!important;}"
+            ":root *,:root *::before,:root *::after{animation:none!important;"
+            "transition-property:color,background-color,border-color,box-shadow,opacity,filter!important;"
+            "scroll-behavior:auto!important;}"
         )
 
     return f'<style id="jsl-user-tokens">:root{{{shared}}}{palette}{extras}</style>'
