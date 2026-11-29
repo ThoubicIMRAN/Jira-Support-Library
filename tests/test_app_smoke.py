@@ -27,7 +27,7 @@ def _login(username, password):
     at = AppTest.from_file(APP, default_timeout=60).run()
     at.text_input[0].set_value(username)
     at.text_input[1].set_value(password)
-    next(b for b in at.button if b.label == "Continue").click()
+    next(b for b in at.button if b.label == "Sign in").click()
     return at.run()
 
 
@@ -105,3 +105,100 @@ def test_signup_creates_a_plain_user_when_enabled(monkeypatch):
     with SessionLocal() as db:
         created = db.scalar(select(User).where(User.email == "new.person@example.com"))
     assert created is not None and created.role == "user"
+
+
+# --------------------------------------------------------------------- My Dashboard
+def _issues():
+    from datetime import date, timedelta
+
+    base = {"project_name": "Sites", "assignee": "Me", "priority": "High", "created": "", "updated": "2020-01-01T00:00:00.000+0000"}
+    return [
+        {**base, "key": "SIT-1", "summary": "Printer down", "status": "Open", "issuetype": "Incident",
+         "project_key": "SIT", "duedate": "2020-01-01"},
+        {**base, "key": "SIT-2", "summary": "New laptop", "status": "In Progress", "issuetype": "Task",
+         "project_key": "SIT", "duedate": (date.today() + timedelta(days=1)).isoformat(), "priority": "Low"},
+        {**base, "key": "OPS-3", "summary": "Unowned thing", "status": "Open", "issuetype": "Task",
+         "project_key": "OPS", "duedate": None, "assignee": ""},
+    ]
+
+
+def _dashboard_at(monkeypatch, role="admin", issues=None, fail=None):
+    from services import jira_service as js
+
+    calls = []
+
+    def fake(user_id, *, max_results=100, include_unassigned=False):
+        calls.append(include_unassigned)
+        if fail:
+            raise fail
+        return issues if issues is not None else _issues()
+
+    monkeypatch.setattr(js, "fetch_my_queue", fake)
+    at = _login("admin", ADMIN_PASSWORD) if role == "admin" else _login("bob", PASSWORD)
+    at.session_state["page"] = "dashboard"
+    at.run()
+    return at, calls
+
+
+def test_dashboard_shows_real_numbers_and_no_emoji(monkeypatch):
+    import re
+
+    at, _ = _dashboard_at(monkeypatch)
+    assert not at.exception, [e.value for e in at.exception]
+    metrics = {m.label: m.value for m in at.metric}
+    assert metrics["Open issues"] == "3" and metrics["Overdue"] == "1" and metrics["Due soon"] == "1"
+    assert metrics["Unassigned"] == "1" and metrics["Projects"] == "2"
+    assert [t.label for t in at.tabs] == ["Overview", "My queue", "Unassigned", "Aging"]
+    emoji = re.compile("[\U0001F300-\U0001FAFF\u2600-\u27BF\u2B00-\u2BFF]")
+    page = at.main  # the sidebar logo is the brand mark, not dashboard content
+    texts = [b.label for b in page.button] + [m.label for m in page.metric] + [m.value for m in page.markdown]
+    assert not [t for t in texts if emoji.search(t)]
+
+
+def test_dashboard_queue_all_prefills_the_next_jira_dialog(monkeypatch):
+    at, _ = _dashboard_at(monkeypatch)
+    at.button(key=f"mq_queue_all_{at.session_state['user_id']}").click().run()
+    assert not at.exception
+    assert set(at.session_state["mq_prefill_queue"]) == {"SIT-1", "SIT-2", "OPS-3"}
+    assert at.session_state["mq_prefill_ticket"] == "OPS-3"
+
+
+def test_dashboard_include_unassigned_is_passed_to_the_service(monkeypatch):
+    at, calls = _dashboard_at(monkeypatch)
+    at.toggle(key=f"mq_unassigned_{at.session_state['user_id']}").set_value(True).run()
+    assert not at.exception and calls == [False, True]
+
+
+def test_dashboard_failed_load_is_not_cached_as_empty(monkeypatch):
+    from services import jira_service as js
+    from services.jira_client import JiraError
+
+    broken = {"on": True}
+
+    def fake(user_id, *, max_results=100, include_unassigned=False):
+        if broken["on"]:
+            raise JiraError("Jira is down")
+        return _issues()
+
+    monkeypatch.setattr(js, "fetch_my_queue", fake)
+    at = _login("admin", ADMIN_PASSWORD)
+    at.session_state["page"] = "dashboard"
+    at.run()
+    assert not at.exception and any("Jira is down" in e.value for e in at.error)
+    broken["on"] = False  # Jira recovers: the next visit must load again, not show a cached "empty"
+    at.run()
+    assert not at.exception and {m.label: m.value for m in at.metric}["Open issues"] == "3"
+
+
+def test_dashboard_empty_state_button_opens_settings(monkeypatch):
+    at, _ = _dashboard_at(monkeypatch, issues=[])
+    assert not at.exception
+    at.button(key=f"mq_goto_{at.session_state['user_id']}").click().run()
+    assert at.session_state["page"] == "settings"
+
+
+def test_raw_jira_payload_is_for_administrators_only(monkeypatch):
+    admin, _ = _dashboard_at(monkeypatch)
+    assert any("Raw issue payload" in e.label for e in admin.expander)
+    user, _ = _dashboard_at(monkeypatch, role="user")
+    assert not user.exception and not any("Raw issue payload" in e.label for e in user.expander)

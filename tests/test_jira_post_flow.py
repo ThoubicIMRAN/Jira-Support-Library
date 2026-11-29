@@ -517,3 +517,208 @@ def test_execution_fingerprint_changes_when_action_payload_changes():
     changed = dict(base, time_raw="30m")
     assert execution_fingerprint(**changed) != first
     assert execution_fingerprint(**base) == first
+
+
+# --------------------------------------------------------------------- saved transition chains
+class WorkflowClient:
+    """A tiny workflow: each status offers only its own transitions (later steps appear later)."""
+
+    GRAPH = {
+        "Open": {"1": ("Plan", "Planned")},
+        "Planned": {"2": ("Start Working", "In Progress")},
+        "In Progress": {"3": ("Resolve", "Done")},
+        "Done": {},
+    }
+
+    def __init__(self, fail_on=None):
+        self.status, self.applied, self.fail_on = "Open", [], fail_on
+
+    def list_transitions(self, key):
+        return [{"id": tid, "name": name} for tid, (name, _to) in self.GRAPH[self.status].items()]
+
+    def do_transition(self, key, tid):
+        name, to = self.GRAPH[self.status][tid]
+        if name == self.fail_on:
+            self.fail_on = None
+            raise JiraError("blocked by a workflow validator")
+        self.applied.append(name)
+        self.status = to
+
+
+def test_saved_chain_runs_steps_that_only_appear_after_earlier_steps(uid, monkeypatch):
+    client = WorkflowClient()
+    _use(monkeypatch, client)
+    chain = flow_preset(["Plan", "Start working", "Resolve"])  # note the different case
+    out = _run(uid, set(), comment="", chain=chain, jira_project_key="PROJ")
+    assert not out.errors and out.ok
+    assert client.applied == ["Plan", "Start Working", "Resolve"] and client.status == "Done"
+
+
+def test_saved_chain_stops_at_a_missing_step_and_resumes_after_the_last_good_one(uid, monkeypatch):
+    client = WorkflowClient(fail_on="Start Working")
+    _use(monkeypatch, client)
+    chain, done = flow_preset(["Plan", "Start Working", "Resolve"]), set()
+    first = _run(uid, done, comment="", chain=chain, jira_project_key="PROJ")
+    assert len(first.errors) == 1 and client.applied == ["Plan"]
+    second = _run(uid, done, comment="", chain=chain, jira_project_key="PROJ")
+    assert not second.errors
+    assert client.applied == ["Plan", "Start Working", "Resolve"]  # Plan was not repeated
+
+
+def test_saved_chain_reports_what_was_available_when_a_step_is_missing(uid, monkeypatch):
+    client = WorkflowClient()
+    _use(monkeypatch, client)
+    out = _run(uid, set(), comment="", chain=flow_preset(["Resolve"]), jira_project_key="PROJ")
+    assert client.applied == [] and "not available" in out.errors[0] and "Plan" in out.errors[0]
+
+
+def flow_preset(steps):
+    from services.jira_dialog_helpers import preset_chain
+
+    return preset_chain(steps)
+
+
+# --------------------------------------------------------------------- the dialog really offers saved chains
+def _dialog_script():
+    """AppTest script: renders the Jira dialog body (the st.dialog wrapper is bypassed)."""
+    from types import SimpleNamespace
+
+    import streamlit as st
+
+    import views.jira_action_dialog as dlg
+
+    user = SimpleNamespace(id=st.session_state["_uid"], role="user", username="flow_user", full_name="Flow")
+    project = SimpleNamespace(id=1, name="Library", key="SIT")
+    dlg.jira_action_dialog.__wrapped__(user, project, "Hello", "rid")
+
+
+def _dialog_at(monkeypatch, uid, chains, transitions):
+    from streamlit.testing.v1 import AppTest
+
+    import views.jira_action_dialog as dlg
+    from services import jira_transition_chains as jtc
+
+    monkeypatch.setattr(dlg, "JIRA_ENABLED", True)
+    monkeypatch.setattr(dlg, "JIRA_BASE_URL", "https://jira.example.com")
+    monkeypatch.setattr(js, "credential_status", lambda user_id: {"connected": True, "display_name": "Flow"})
+    monkeypatch.setattr(js, "get_jira_project_key", lambda pid: "SIT")
+    monkeypatch.setattr(js, "suggest_library_for_issue", lambda *a, **k: [])
+    monkeypatch.setattr(js, "list_transitions_friendly", lambda *a, **k: transitions)
+    monkeypatch.setattr(dlg, "chains_for_project", lambda key: [c for c in chains if c["jira_project_key"] in ("*", key)])
+    del jtc
+    at = AppTest.from_function(_dialog_script, default_timeout=30)
+    at.session_state["_uid"] = uid
+    at.session_state[dlg._sk("rid", "issue")] = {
+        "key": "SIT-7", "summary": "Printer down", "status": "Open", "assignee": "A", "reporter": "R",
+        "reporter_username": "r", "project_key": "SIT", "issuetype": "Task", "raw": {},
+    }
+    return at.run()
+
+
+CHAINS = [
+    {"id": 1, "jira_project_key": "*", "name": "Quick On hold", "steps": ["Plan", "On hold"], "sort_order": 0},
+    {"id": 2, "jira_project_key": "OPS", "name": "Ops only", "steps": ["Close"], "sort_order": 1},
+]
+LIVE = [{"id": "1", "name": "Plan", "label": "Plan"}, {"id": "9", "name": "Cancel", "label": "Canceled"}]
+
+
+def test_dialog_offers_the_saved_chains_for_the_tickets_project(uid, monkeypatch):
+    at = _dialog_at(monkeypatch, uid, CHAINS, LIVE)
+    assert not at.exception, [e.value for e in at.exception]
+    box = next(s for s in at.selectbox if s.label == "Transition chain")
+    assert list(box.options) == ["None", "Quick On hold"]  # the OPS-only chain is not offered on SIT-7
+
+
+def test_choosing_a_chain_previews_its_steps_and_locks_the_manual_picker(uid, monkeypatch):
+    at = _dialog_at(monkeypatch, uid, CHAINS, LIVE)
+    next(s for s in at.selectbox if s.label == "Transition chain").select("Quick On hold")
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert any("From Open: Plan \u2192 On hold" in c.value for c in at.caption)
+    assert next(m for m in at.multiselect if m.label.startswith("Transitions")).disabled
+    post = next(b for b in at.button if b.label == "Post to Jira")
+    assert not post.disabled  # first step "Plan" is available now
+
+
+def test_a_chain_that_cannot_start_blocks_posting_and_says_why(uid, monkeypatch):
+    chains = [{"id": 3, "jira_project_key": "*", "name": "Resolve it", "steps": ["Resolve"], "sort_order": 0}]
+    at = _dialog_at(monkeypatch, uid, chains, LIVE)
+    next(s for s in at.selectbox if s.label == "Transition chain").select("Resolve it")
+    at.run()
+    assert any("not available from this ticket" in w.value for w in at.warning)
+    assert next(b for b in at.button if b.label == "Post to Jira").disabled
+
+
+def test_dialog_without_saved_chains_keeps_the_manual_picker_only(uid, monkeypatch):
+    at = _dialog_at(monkeypatch, uid, [], LIVE)
+    assert not at.exception
+    assert not [s for s in at.selectbox if s.label == "Transition chain"]
+    assert not next(m for m in at.multiselect if m.label.startswith("Transitions")).disabled
+
+
+# --------------------------------------------------------------------- chains written as STATUS names
+class StatusWorkflowClient:
+    """Transition names differ from the statuses they lead to, like a real Jira workflow."""
+
+    GRAPH = {
+        "New": {"11": ("Triage", "To Do")},
+        "To Do": {"21": ("Start Working", "In Progress")},
+        "In Progress": {"31": ("Wait for customer", "Waiting for customer"), "32": ("Resolve", "Done")},
+        "Waiting for customer": {"41": ("Customer replied", "In Progress")},
+        "Done": {},
+    }
+
+    def __init__(self, status="New"):
+        self.status, self.applied = status, []
+
+    def list_transitions(self, key):
+        return [{"id": tid, "name": n, "to": {"name": to}} for tid, (n, to) in self.GRAPH[self.status].items()]
+
+    def do_transition(self, key, tid):
+        name, to = self.GRAPH[self.status][tid]
+        self.applied.append(to)
+        self.status = to
+
+
+def _run_status_chain(uid, monkeypatch, steps, start="New"):
+    from services.jira_dialog_helpers import preset_chain
+
+    client = StatusWorkflowClient(start)
+    _use(monkeypatch, client)
+    out = _run(uid, set(), comment="", chain=preset_chain(steps, start), jira_project_key="PROJ")
+    return client, out
+
+
+def test_chain_of_status_names_new_to_todo_to_in_progress(uid, monkeypatch):
+    client, out = _run_status_chain(uid, monkeypatch, ["To Do", "In Progress"])
+    assert not out.errors and client.applied == ["To Do", "In Progress"] and client.status == "In Progress"
+
+
+def test_chain_of_status_names_all_the_way_to_waiting_for_customer(uid, monkeypatch):
+    client, out = _run_status_chain(uid, monkeypatch, ["To Do", "In Progress", "Waiting for customer"])
+    assert not out.errors and client.status == "Waiting for customer"
+    assert client.applied == ["To Do", "In Progress", "Waiting for customer"]
+
+
+def test_a_single_step_chain_changes_only_one_status(uid, monkeypatch):
+    client, out = _run_status_chain(uid, monkeypatch, ["To Do"])
+    assert not out.errors and client.applied == ["To Do"] and client.status == "To Do"
+
+
+def test_steps_the_ticket_has_already_passed_are_skipped(uid, monkeypatch):
+    # same 3-step chain, but the ticket is already In Progress: only the last step runs
+    client, out = _run_status_chain(
+        uid, monkeypatch, ["To Do", "In Progress", "Waiting for customer"], start="In Progress"
+    )
+    assert not out.errors and client.applied == ["Waiting for customer"]
+    # and a ticket already in To Do skips just the first step
+    client, out = _run_status_chain(uid, monkeypatch, ["To Do", "In Progress"], start="To Do")
+    assert client.applied == ["In Progress"]
+
+
+def test_a_chain_that_is_already_complete_does_nothing():
+    from services.jira_dialog_helpers import preset_chain
+
+    assert preset_chain(["To Do", "In Progress"], "in progress") == []  # already at the end
+    assert preset_chain(["To Do"], "To Do") == []
+    assert preset_chain(["To Do", "In Progress"], "New") == [("name:To Do", "To Do"), ("name:In Progress", "In Progress")]

@@ -14,6 +14,7 @@ from typing import Any
 from config import JIRA_MAX_ATTACHMENT_MB
 from services import jira_service
 from services.jira_client import JiraError
+from services.jira_post_flow import CHAIN_BY_NAME
 
 logger = logging.getLogger(__name__)
 
@@ -179,3 +180,39 @@ def prepare_attachment_files(
         except ValueError as exc:
             problems.append(f"Paste: {exc}")
     return files, problems
+
+
+def preset_chain(steps: list[str], current_status: str | None = None) -> list[tuple[str, str]]:
+    """Turn a saved chain's step names into ``run_post_steps`` chain entries (resolved when run).
+
+    If the ticket is already in one of the chain's statuses, everything up to and including that
+    step is skipped: the chain ``To Do, In Progress, Waiting for customer`` run on a ticket that is
+    already In Progress only does the last step. A status that is not in the chain skips nothing.
+    """
+    names = [s.strip() for s in steps if s and s.strip()]
+    here = (current_status or "").strip().lower()
+    if here:
+        for index, name in enumerate(names):
+            if name.lower() == here:
+                names = names[index + 1 :]
+                break
+    return [(f"{CHAIN_BY_NAME}{s}", s) for s in names]
+
+
+def first_step_problem(steps: list[str], transitions: list[dict]) -> str:
+    """Explain why a chain cannot start now, or return "" if its first step is available.
+
+    Only the first step can be checked up front; later steps appear after earlier ones run.
+    An empty ``transitions`` list (Jira could not be read) never blocks.
+    """
+    steps = [s.strip() for s in steps if s and s.strip()]
+    if not steps or not transitions:
+        return ""
+    first = steps[0].lower()
+    for t in transitions:
+        names = {str(t.get(k) or "").strip().lower() for k in ("name", "label", "to")}
+        if first in names:
+            return ""
+    offered = ", ".join(sorted({str(t.get("label") or t.get("name")) for t in transitions}))
+    return f"The first step \u201c{steps[0]}\u201d is not available from this ticket's current status (available now: {offered})."
+

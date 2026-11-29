@@ -191,7 +191,7 @@ def _action_row(
     cols = st.columns([6, 1, 1, 1, 1], vertical_alignment="center")
     cols[0].markdown(label)
     if cols[1].button(
-        "",
+        "Move up",
         key=f"{kind}_up_{item_id}",
         icon=":material/arrow_upward:",
         help="Move up",
@@ -200,7 +200,7 @@ def _action_row(
         move(item_id, -1, user.id)
         st.rerun()
     if cols[2].button(
-        "",
+        "Move down",
         key=f"{kind}_down_{item_id}",
         icon=":material/arrow_downward:",
         help="Move down",
@@ -209,11 +209,11 @@ def _action_row(
         move(item_id, 1, user.id)
         st.rerun()
     if cols[3].button(
-        "", key=f"{kind}_edit_{item_id}", icon=":material/edit:", help="Edit"
+        f"Edit {kind}", key=f"{kind}_edit_{item_id}", icon=":material/edit:", help="Edit"
     ):
         edit(user.id, item_id)
     if cols[4].button(
-        "", key=f"{kind}_remove_{item_id}", icon=":material/delete:", help=remove_help
+        remove_help, key=f"{kind}_remove_{item_id}", icon=":material/delete:", help=remove_help
     ):
         remove(user.id, item_id)
 

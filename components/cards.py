@@ -148,7 +148,7 @@ def project_card(
             unsafe_allow_html=True,
         )
         pin_clicked = top_right.button(
-            "",
+            "Unpin project" if pinned else "Pin project",
             icon=":material/star:" if pinned else ":material/star_border:",
             key=f"pin_{prefix}_{pid}",
             help="Unpin project" if pinned else "Pin project to the top",
@@ -177,7 +177,7 @@ def project_card(
             archive_clicked = False
             if can_manage:
                 with menu_col.popover(
-                    "",
+                    "Project actions",
                     icon=":material/more_vert:",
                     key=f"menu_{prefix}_{pid}",
                     help="Project actions",

@@ -42,6 +42,7 @@ Rule: a stylesheet must not contain the `<` character (the HTML sanitiser drops 
 - **Admin area by role:** only `admin` / `superadmin` open Admin Settings; `superadmin` alone manages users and sees Health. Capabilities live in `auth.PERMISSIONS`.
 - **App bar:** breadcrumb, library search on every page, notification badge, profile-photo account menu.
 - **Passkeys (WebAuthn):** sign in with a security key or platform authenticator; see *Passkeys* below. In production they stay off until `WEBAUTHN_RP_ID` is set to the real hostname.
+- **Transition chains:** named multi-step status changes (Admin Settings > Jira) appear as a *Transition chain* preset in the Jira action dialog.
 - **Remember me:** the sign-in checkbox keeps the session for `REMEMBER_ME_DAYS` (default 30); `REMEMBER_ME_IDLE_TIMEOUT_MINUTES` sets an optional idle timeout (0 = none).
 - **Self-registration:** the public *Create an account* screen is controlled by `ALLOW_SELF_REGISTRATION` (default on in development, off in production); sign-ups are rate limited and follow the allowed-email-domain policy.
 - **Error codes:** `JSL-*` catalogue in [docs/ERROR_CATALOGUE.md](docs/ERROR_CATALOGUE.md).

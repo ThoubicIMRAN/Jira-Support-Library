@@ -42,6 +42,38 @@
   src: url("app/static/fonts/dm-sans-latin-wght-normal.woff2") format("woff2");
 }
 
+/* Fallbacks sized to match each web font, so text does not jump when the real font swaps in.
+   Metrics were measured from static/fonts against Arial (size-adjust / ascent / descent overrides). */
+@font-face {
+  font-family: "Syne Fallback";
+  font-weight: 700;
+  src: local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"), local("Helvetica Bold");
+  size-adjust: 114.64%;
+  ascent-override: 80.69%;
+  descent-override: 23.99%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Syne Fallback";
+  font-weight: 800;
+  src: local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"), local("Helvetica Bold");
+  size-adjust: 165.23%;
+  ascent-override: 55.98%;
+  descent-override: 16.64%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "DM Sans Fallback";
+  font-weight: 100 1000;
+  src: local("Arial"), local("Helvetica"), local("Liberation Sans");
+  size-adjust: 105.81%;
+  ascent-override: 93.75%;
+  descent-override: 29.3%;
+  line-gap-override: 0%;
+}
+
 @font-face {
   font-family: "IBM Plex Mono";
   font-weight: 400;
@@ -95,9 +127,9 @@
   --chip-border: rgba(12, 70, 206, 0.15);
   --chip-fg: var(--accent);
 
-  --sans: "DM Sans", "Segoe UI", system-ui, sans-serif;
+  --sans: "DM Sans", "DM Sans Fallback", "Segoe UI", system-ui, sans-serif;
 
-  --display: "Syne", "DM Sans", sans-serif;
+  --display: "Syne", "Syne Fallback", "DM Sans", "DM Sans Fallback", sans-serif;
 
   --mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
 
@@ -764,7 +796,12 @@ div[data-testid="stVerticalBlock"] > div[data-testid="stVerticalBlockBorderWrapp
   height: 7px;
   border-radius: 50%;
   background: var(--green);
-  animation: jsl-pulse 2s infinite;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .jsl-hero-tag::before {
+    animation: jsl-pulse 2s infinite;
+  }
 }
 
 @keyframes jsl-pulse {
@@ -1611,4 +1648,58 @@ button[data-testid^="stBaseButton-primary"] {
   display: flex;
   align-items: baseline;
   gap: 0.5rem;
+}
+
+/* ── Operating-system "reduce motion": drop movement, keep colour/opacity feedback ───────────── */
+@media (prefers-reduced-motion: reduce) {
+  :root *,
+  :root *::before,
+  :root *::after {
+    animation: none !important;
+    scroll-behavior: auto !important;
+    transition-property: color, background-color, border-color, box-shadow, opacity, filter !important;
+  }
+}
+
+/* ── Icon-only buttons keep a text label for assistive technology, hidden visually ───────────── */
+.st-key-top_notifications button [data-testid="stMarkdownContainer"],
+[class*="st-key-pin_"] button [data-testid="stMarkdownContainer"],
+[class*="st-key-project_up_"] button [data-testid="stMarkdownContainer"],
+[class*="st-key-project_down_"] button [data-testid="stMarkdownContainer"],
+[class*="st-key-project_edit_"] button [data-testid="stMarkdownContainer"],
+[class*="st-key-project_remove_"] button [data-testid="stMarkdownContainer"],
+[class*="st-key-category_up_"] button [data-testid="stMarkdownContainer"],
+[class*="st-key-category_down_"] button [data-testid="stMarkdownContainer"],
+[class*="st-key-category_edit_"] button [data-testid="stMarkdownContainer"],
+[class*="st-key-category_remove_"] button [data-testid="stMarkdownContainer"] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ── Very narrow screens: the bar keeps search, bell and avatar; breadcrumb and long labels go ── */
+@media (max-width: 480px) {
+  .st-key-topbar {
+    padding: 0.35rem 0.5rem;
+  }
+  .st-key-topbar [data-testid="stHorizontalBlock"] {
+    gap: 0.4rem !important;
+  }
+  .st-key-topbar [data-testid="stColumn"]:nth-child(1) {
+    display: none !important;
+  }
+  .st-key-topbar [data-testid="stColumn"]:nth-child(2) {
+    flex: 1 1 0 !important;
+    min-width: 0 !important;
+  }
+  .st-key-top_notifications button,
+  .st-key-top_account button {
+    width: 36px !important;
+    min-width: 36px !important;
+    height: 36px !important;
+    min-height: 36px !important;
+  }
 }

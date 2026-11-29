@@ -110,7 +110,7 @@ def _render_aliases() -> None:
 
 def _render_chains() -> None:
     st.markdown("Create multi-step transition presets (macros).")
-    st.caption("Agents select a chain to execute multiple Jira steps in one click.")
+    st.caption("Agents pick a chain under Transition chain in the Jira action dialog to run several status changes in one click.")
 
     chains = jtc.list_transition_chains()
 
@@ -137,8 +137,15 @@ def _render_chains() -> None:
             name = f2.text_input("Chain name", placeholder="e.g. Quick Resolve")
 
             steps_raw = st.text_input(
-                "Steps (comma-separated raw names)",
+                "Steps (comma-separated)",
                 placeholder="Start Progress, Resolve Issue, Close Issue",
+                help=(
+                    "Status names (To Do, In Progress) or transition names, in the order they should run. "
+                    "The ticket's current status is not a step: for New to To Do to In Progress, enter To Do, In Progress. "
+                    "Each step is looked up on the ticket's current status when it runs (case ignored), "
+                    "so later steps may only exist after earlier ones. The first step must be available "
+                    "on the ticket you use the chain on."
+                ),
             )
             sort_order = st.number_input(
                 "Sort order", min_value=0, value=0, step=1, key="ja_chain_ord"
