@@ -823,191 +823,183 @@ def jira_action_dialog(
                     except Exception as exp:
                         st.error(_msg(exp))
 
-    with right_col:
-        with st.container(border=True):
-            # ---------------- template fields + live preview ----------------
-            from services.template_fields import (
-                apply_bracket_fields,
-                extract_bracket_fields,
-            )
+    with right_col, st.container(border=True):
+        # ---------------- template fields + live preview ----------------
+        from services.template_fields import (
+            apply_bracket_fields,
+            extract_bracket_fields,
+        )
 
-            body_template = (
-                st.session_state.get(_sk(response_id, "body_override")) or response_body
-            )
-            bracket_labels = extract_bracket_fields(body_template)
-            field_values: dict[str, str] = {}
-            if bracket_labels:
-                st.markdown(
-                    '<div class="jsl-jd-label">Template fields</div>',
-                    unsafe_allow_html=True,
-                )
-                st.caption(
-                    "Fill each field used in the library template. Required before posting."
-                )
-                if len(bracket_labels) == 1:
-                    label = bracket_labels[0]
-                    key = _sk(response_id, "tf_" + label.lower().replace(" ", "_")[:40])
-                    field_values[label] = st.text_area(
-                        label,
-                        key=key,
-                        height=64,
-                        placeholder=f"Value for [{label}]: text or a link",
-                    )
-                else:
-                    cols = st.columns(2, gap="small")
-                    for i, label in enumerate(bracket_labels):
-                        key = _sk(
-                            response_id, "tf_" + label.lower().replace(" ", "_")[:40]
-                        )
-                        with cols[i % 2]:
-                            field_values[label] = st.text_area(
-                                label,
-                                key=key,
-                                height=64,
-                                placeholder=f"Value for [{label}]: text or a link",
-                            )
-
-            reporter = issue.get("reporter") or "Customer"
-            preview = build_comment_preview(
-                body_template,
-                reporter_name=reporter,
-                mention_mode=mention_mode,
-                mention_username=mention_user or issue.get("reporter_username") or "",
-                resolution_notes=resolution_notes if is_closing else "",
-            )
-            try:
-                from services.workspace_service import designation_overrides
-                from utils.personalization import personalize
-
-                overrides = designation_overrides(user.id)
-                pid = int(project_id) if project_id is not None else None
-                preview = personalize(
-                    preview,
-                    user,
-                    pid,
-                    designation_overrides=overrides,
-                    recipient=reporter,
-                    context={
-                        "TICKET": issue.get("key") or "",
-                        "SUMMARY": issue.get("summary") or "",
-                        "ASSIGNEE": issue.get("assignee")
-                        or issue.get("assignee_name")
-                        or "",
-                        "PROJECT": issue.get("project_key")
-                        or (issue.get("key") or "").split("-")[0],
-                        "STATUS": issue.get("status") or "",
-                        "VALIDATOR": issue.get("validator") or "",
-                    },
-                )
-            except Exception:
-                log_ignored(__name__)
-
-            filled = {k: v for k, v in field_values.items() if (v or "").strip()}
-            if filled:
-                preview = apply_bracket_fields(preview, filled, leave_missing=True)
-
-            _ml = st.session_state.get(_sk(response_id, "mention_line")) or ""
-            if _ml:
-                preview = (preview or "").rstrip() + "\n\n" + _ml
-            try:
-                from services.mention_utils import (
-                    extract_at_usernames,
-                    to_jira_wiki_mentions,
-                )
-
-                preview = to_jira_wiki_mentions(preview or "")
-                st.session_state[_sk(response_id, "auto_watch_from_body")] = (
-                    extract_at_usernames(
-                        (
-                            st.session_state.get(_sk(response_id, "body_override"))
-                            or response_body
-                            or ""
-                        )
-                        + " "
-                        + (st.session_state.get(_sk(response_id, "mention_line")) or "")
-                        + " "
-                        + (
-                            st.session_state.get(_sk(response_id, "extra_mentions"))
-                            or ""
-                        )
-                    )
-                )
-            except Exception:
-                log_ignored(__name__)
-
-            ph1, ph2 = st.columns([1.2, 1], vertical_alignment="center")
-            post_comment = ph1.checkbox(
-                "Post comment",
-                value=True,
-                key=_sk(response_id, "post_comment"),
-                help="Turn this off to submit only a work log, transition, attachment or watcher update.",
-            )
-            ph2.markdown(
-                "<div style='text-align:right;'>"
-                + (
-                    '<span class="jsl-jd-vis jsl-jd-vis-internal">Internal only</span>'
-                    if internal
-                    else '<span class="jsl-jd-vis jsl-jd-vis-customer">Visible to customer</span>'
-                )
-                + "</div>",
+        body_template = (
+            st.session_state.get(_sk(response_id, "body_override")) or response_body
+        )
+        bracket_labels = extract_bracket_fields(body_template)
+        field_values: dict[str, str] = {}
+        if bracket_labels:
+            st.markdown(
+                '<div class="jsl-jd-label">Template fields</div>',
                 unsafe_allow_html=True,
             )
-            st.markdown(
-                '<div class="jsl-jd-label">Live preview</div>', unsafe_allow_html=True
-            )
-            st.code(preview or "", language=None, wrap_lines=True)
             st.caption(
-                "Comment will not be sent; selected Jira actions will run independently."
-                if not post_comment
-                else "Tokens: @TICKET @SUMMARY @ASSIGNEE @PROJECT @STATUS @VALIDATOR @R · fill [custom fields] above"
+                "Fill each field used in the library template. Required before posting."
             )
-
-            # ---------------- safety: plan + placeholders ----------------
-            st.markdown(
-                '<div class="jsl-jd-label">Execution plan</div>',
-                unsafe_allow_html=True,
-            )
-            watchers_for_post = _collect_watch_ids(response_id, issue)
-            files_n = len(uploads) if uploads else 0
-            _tlabels = [lab for _, lab in transition_chain]
-            plan = action_plan_lines(
-                issue_key=issue["key"],
-                internal=internal,
-                time_raw=time_raw or "",
-                transition_labels=_tlabels,
-                files_n=files_n,
-                closing=bool(is_closing),
-                include_comment=bool(post_comment and (preview or "").strip()),
-            )
-            for line in plan:
-                st.caption("• " + _safe_text(line))
-            if watchers_for_post:
-                st.caption(f"• Add {len(watchers_for_post)} watcher(s)")
-
-            leftover = (
-                [
-                    t
-                    for t in unresolved_placeholders(preview or "")
-                    if not str(t).startswith("[~")
-                ]
-                if post_comment
-                else []
-            )
-            for m in (
-                re.finditer(r"\[([^\]\n]{1,40})\]", preview or "")
-                if post_comment
-                else []
-            ):
-                if is_wiki_markup(m.group(1)):
-                    continue
-                if m.group(0) not in leftover:
-                    leftover.append(m.group(0))
-            if leftover:
-                st.warning(
-                    "Unresolved placeholders: "
-                    + ", ".join(_safe_text(x, 40) for x in leftover[:8])
-                    + ". Fill template fields or remove them before posting."
+            if len(bracket_labels) == 1:
+                label = bracket_labels[0]
+                key = _sk(response_id, "tf_" + label.lower().replace(" ", "_")[:40])
+                field_values[label] = st.text_area(
+                    label,
+                    key=key,
+                    height=64,
+                    placeholder=f"Value for [{label}]: text or a link",
                 )
+            else:
+                cols = st.columns(2, gap="small")
+                for i, label in enumerate(bracket_labels):
+                    key = _sk(response_id, "tf_" + label.lower().replace(" ", "_")[:40])
+                    with cols[i % 2]:
+                        field_values[label] = st.text_area(
+                            label,
+                            key=key,
+                            height=64,
+                            placeholder=f"Value for [{label}]: text or a link",
+                        )
+
+        reporter = issue.get("reporter") or "Customer"
+        preview = build_comment_preview(
+            body_template,
+            reporter_name=reporter,
+            mention_mode=mention_mode,
+            mention_username=mention_user or issue.get("reporter_username") or "",
+            resolution_notes=resolution_notes if is_closing else "",
+        )
+        try:
+            from services.workspace_service import designation_overrides
+            from utils.personalization import personalize
+
+            overrides = designation_overrides(user.id)
+            pid = int(project_id) if project_id is not None else None
+            preview = personalize(
+                preview,
+                user,
+                pid,
+                designation_overrides=overrides,
+                recipient=reporter,
+                context={
+                    "TICKET": issue.get("key") or "",
+                    "SUMMARY": issue.get("summary") or "",
+                    "ASSIGNEE": issue.get("assignee")
+                    or issue.get("assignee_name")
+                    or "",
+                    "PROJECT": issue.get("project_key")
+                    or (issue.get("key") or "").split("-")[0],
+                    "STATUS": issue.get("status") or "",
+                    "VALIDATOR": issue.get("validator") or "",
+                },
+            )
+        except Exception:
+            log_ignored(__name__)
+
+        filled = {k: v for k, v in field_values.items() if (v or "").strip()}
+        if filled:
+            preview = apply_bracket_fields(preview, filled, leave_missing=True)
+
+        _ml = st.session_state.get(_sk(response_id, "mention_line")) or ""
+        if _ml:
+            preview = (preview or "").rstrip() + "\n\n" + _ml
+        try:
+            from services.mention_utils import (
+                extract_at_usernames,
+                to_jira_wiki_mentions,
+            )
+
+            preview = to_jira_wiki_mentions(preview or "")
+            st.session_state[_sk(response_id, "auto_watch_from_body")] = (
+                extract_at_usernames(
+                    (
+                        st.session_state.get(_sk(response_id, "body_override"))
+                        or response_body
+                        or ""
+                    )
+                    + " "
+                    + (st.session_state.get(_sk(response_id, "mention_line")) or "")
+                    + " "
+                    + (st.session_state.get(_sk(response_id, "extra_mentions")) or "")
+                )
+            )
+        except Exception:
+            log_ignored(__name__)
+
+        ph1, ph2 = st.columns([1.2, 1], vertical_alignment="center")
+        post_comment = ph1.checkbox(
+            "Post comment",
+            value=True,
+            key=_sk(response_id, "post_comment"),
+            help="Turn this off to submit only a work log, transition, attachment or watcher update.",
+        )
+        ph2.markdown(
+            "<div style='text-align:right;'>"
+            + (
+                '<span class="jsl-jd-vis jsl-jd-vis-internal">Internal only</span>'
+                if internal
+                else '<span class="jsl-jd-vis jsl-jd-vis-customer">Visible to customer</span>'
+            )
+            + "</div>",
+            unsafe_allow_html=True,
+        )
+        st.markdown(
+            '<div class="jsl-jd-label">Live preview</div>', unsafe_allow_html=True
+        )
+        st.code(preview or "", language=None, wrap_lines=True)
+        st.caption(
+            "Comment will not be sent; selected Jira actions will run independently."
+            if not post_comment
+            else "Tokens: @TICKET @SUMMARY @ASSIGNEE @PROJECT @STATUS @VALIDATOR @R · fill [custom fields] above"
+        )
+
+        # ---------------- safety: plan + placeholders ----------------
+        st.markdown(
+            '<div class="jsl-jd-label">Execution plan</div>',
+            unsafe_allow_html=True,
+        )
+        watchers_for_post = _collect_watch_ids(response_id, issue)
+        files_n = len(uploads) if uploads else 0
+        _tlabels = [lab for _, lab in transition_chain]
+        plan = action_plan_lines(
+            issue_key=issue["key"],
+            internal=internal,
+            time_raw=time_raw or "",
+            transition_labels=_tlabels,
+            files_n=files_n,
+            closing=bool(is_closing),
+            include_comment=bool(post_comment and (preview or "").strip()),
+        )
+        for line in plan:
+            st.caption("• " + _safe_text(line))
+        if watchers_for_post:
+            st.caption(f"• Add {len(watchers_for_post)} watcher(s)")
+
+        leftover = (
+            [
+                t
+                for t in unresolved_placeholders(preview or "")
+                if not str(t).startswith("[~")
+            ]
+            if post_comment
+            else []
+        )
+        for m in (
+            re.finditer(r"\[([^\]\n]{1,40})\]", preview or "") if post_comment else []
+        ):
+            if is_wiki_markup(m.group(1)):
+                continue
+            if m.group(0) not in leftover:
+                leftover.append(m.group(0))
+        if leftover:
+            st.warning(
+                "Unresolved placeholders: "
+                + ", ".join(_safe_text(x, 40) for x in leftover[:8])
+                + ". Fill template fields or remove them before posting."
+            )
 
     # ---------------- post (sticky footer) ----------------
     steps_key = _sk(response_id, "steps_done")
@@ -1042,13 +1034,14 @@ def jira_action_dialog(
     )
     fingerprint_key = _sk(response_id, "execution_fingerprint")
     previous_fingerprint = st.session_state.get(fingerprint_key)
-    if previous_fingerprint != fingerprint:
-        # A changed payload (or legacy state created before fingerprints existed)
-        # is a new execution, not a retry of the previous one.
-        if previous_fingerprint is not None or st.session_state.get(steps_key):
-            st.session_state[steps_key] = set()
-            st.session_state[idem_key] = uuid.uuid4().hex
-            st.session_state.pop(posted_key, None)
+    # A changed payload (or legacy state created before fingerprints existed)
+    # is a new execution, not a retry of the previous one.
+    if previous_fingerprint != fingerprint and (
+        previous_fingerprint is not None or st.session_state.get(steps_key)
+    ):
+        st.session_state[steps_key] = set()
+        st.session_state[idem_key] = uuid.uuid4().hex
+        st.session_state.pop(posted_key, None)
     st.session_state[fingerprint_key] = fingerprint
     done: set = st.session_state.setdefault(steps_key, set())
     has_file_action = bool(uploads) or bool(paste_value.strip())
