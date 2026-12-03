@@ -4,11 +4,11 @@ from datetime import date
 # Placeholders filled from the signed-in user
 _USER_KEYS = ("NAME", "DESIGNATION", "ROLE", "R", "DATE")
 # Placeholders filled from the loaded Jira ticket (left untouched when no ticket is loaded)
-TICKET_KEYS = ("TICKET", "SUMMARY", "ASSIGNEE", "PROJECT", "STATUS")
-PLACEHOLDER_HELP = "@NAME @DESIGNATION @ROLE @R @DATE · ticket: @TICKET @SUMMARY @ASSIGNEE @PROJECT @STATUS"
+TICKET_KEYS = ("TICKET", "SUMMARY", "ASSIGNEE", "PROJECT", "STATUS", "VALIDATOR")
+PLACEHOLDER_HELP = "@NAME @DESIGNATION @ROLE @R @DATE · ticket: @TICKET @SUMMARY @ASSIGNEE @PROJECT @STATUS @VALIDATOR"
 _PATTERN = re.compile(
     r"@(" + "|".join(sorted(_USER_KEYS + TICKET_KEYS, key=len, reverse=True)) + r")\b",
-    re.I,
+    re.IGNORECASE,
 )
 
 

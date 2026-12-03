@@ -29,6 +29,7 @@ def extract_at_usernames(text: str) -> list[str]:
             "ASSIGNEE",
             "PROJECT",
             "STATUS",
+            "VALIDATOR",
         ):
             continue
         seen.add(u.lower())
@@ -55,6 +56,7 @@ def to_jira_wiki_mentions(text: str) -> str:
             "ASSIGNEE",
             "PROJECT",
             "STATUS",
+            "VALIDATOR",
         ):
             return m.group(0)
         return f"[~{u}]"
