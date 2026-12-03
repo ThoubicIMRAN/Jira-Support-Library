@@ -149,7 +149,6 @@ def _queue_tickets(keys: list[str]) -> None:
     queued = st.session_state.get("mq_prefill_queue") or []
     st.session_state["mq_prefill_queue"] = queued + [k for k in keys if k not in queued]
     st.session_state["mq_prefill_ticket"] = keys[-1]
-    st.session_state["jira_last_ticket_global"] = keys[-1]
     st.toast(f"Queued {len(keys)} ticket(s)")
     st.rerun()
 

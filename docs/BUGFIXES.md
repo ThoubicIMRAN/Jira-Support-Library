@@ -8,6 +8,18 @@ See also: [RELEASE_PROCESS.md](RELEASE_PROCESS.md) · [CHANGELOG.md](../CHANGELO
 
 ---
 
+## 2.6.2 — 2026-11-30
+
+- Jira dialog: Reload now refreshes only the open ticket and keeps your edits; Reset really clears everything, including the ticket box
+- Jira dialog: a link written as [text|https://...] in a template field was mistaken for an unfilled field and blocked posting
+
+## 2.6.1 — 2026-11-29
+
+- Transition chains: saving a chain with an existing name no longer crashes, and project keys are matched case-insensitively
+- My Dashboard: Open Jira settings did nothing, the Type filter never matched, the Blocked count was always zero, a failed load was cached as an empty queue, and the 30-day aging flag could never fire
+- My Dashboard: raw Jira payloads are now shown to administrators only
+- Reduced-motion setting no longer switches off colour and focus transitions
+
 ## 2.6.0 — 2026-11-23
 
 - Delete-category confirmation never appeared (dialog decorators were swapped)
@@ -17,10 +29,6 @@ See also: [RELEASE_PROCESS.md](RELEASE_PROCESS.md) · [CHANGELOG.md](../CHANGELO
 - Profile screens no longer show raw exception text
 - Create-account screen now uses the existing registration service with rate limit and email-domain check, and is off by default in production (ALLOW_SELF_REGISTRATION)
 - Passkeys now switch themselves off in production until WEBAUTHN_RP_ID is set to the real hostname, instead of failing silently
-- Transition chains: saving a chain with an existing name no longer crashes, and project keys are matched case-insensitively
-- My Dashboard: Open Jira settings did nothing, the Type filter never matched, the Blocked count was always zero, a failed load was cached as an empty queue, and the 30-day aging flag could never fire
-- My Dashboard: raw Jira payloads are now shown to administrators only
-- Reduced-motion setting no longer switches off colour and focus transitions
 
 ## 2.5.3 — 2026-11-17
 

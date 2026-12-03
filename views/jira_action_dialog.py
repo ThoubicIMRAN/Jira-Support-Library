@@ -15,6 +15,7 @@ from services import jira_service
 from services.confluence_client import ConfluenceError
 from services.jira_client import JiraError
 from services.jira_dialog_safety import (
+    is_wiki_markup,
     action_plan_lines,
     execution_fingerprint,
     unresolved_placeholders,
@@ -89,8 +90,15 @@ def _safe_conf_url(url: str) -> str | None:
     return s if _CONF_URL_RE.match(s) else None
 
 
+def _gen(response_id: str) -> int:
+    return st.session_state.get(f"jira_dlg_gen_{response_id}", 0)
+
+
 def _sk(response_id: str, name: str) -> str:
-    return f"jira_dlg_{response_id}_{name}"
+    # The generation changes on every reset/open, so each widget gets a brand-new key. Deleting a
+    # widget's saved value is not enough: the browser keeps showing what was typed.
+    gen = _gen(response_id)
+    return f"jira_dlg_{response_id}_g{gen}_{name}" if gen else f"jira_dlg_{response_id}_{name}"
 
 
 def _linked_prefix(project) -> str | None:
@@ -126,8 +134,12 @@ def _clear_dialog_state(response_id: str, project_id) -> None:
     for name in list(st.session_state.keys()):
         if name.startswith(prefix):
             del st.session_state[name]
-    if project_id is not None:
-        st.session_state.pop(f"jira_last_ticket_{project_id}", None)
+    st.session_state[f"jira_dlg_gen_{response_id}"] = _gen(response_id) + 1
+
+
+def clear_dialog_state(response_id: str) -> None:
+    """Call before opening the dialog so every open starts empty (no last-used ticket)."""
+    _clear_dialog_state(response_id, None)
 
 
 def _apply_pending(response_id: str, widget_name: str) -> None:
@@ -169,6 +181,7 @@ def jira_action_dialog(
     if not JIRA_ENABLED or not JIRA_BASE_URL:
         st.error("Jira is not configured.")
         return
+    st.html('<span class="jsl-jd-root"></span>')  # marks this dialog for the sizing CSS
     status = jira_service.credential_status(user.id)
     if not status.get("connected"):
         st.warning("Connect Jira under **Settings → Jira** first.")
@@ -186,12 +199,8 @@ def jira_action_dialog(
         + (f" · only **{required}-***" if required else " · ⚠️ no Jira link")
     )
 
-    remembered = (
-        st.session_state.pop("mq_prefill_ticket", None)
-        or st.session_state.get(f"jira_last_ticket_{project_id or 'global'}", "")
-        or st.session_state.get("jira_last_ticket_global", "")
-        or ""
-    )
+    # Only a ticket queued on purpose (My Dashboard) is prefilled; nothing is remembered between opens.
+    remembered = st.session_state.pop("mq_prefill_ticket", None) or ""
     issue_store = _sk(response_id, "issue")
     posted_key = _sk(response_id, "posted_ok")
 
@@ -208,15 +217,18 @@ def jira_action_dialog(
         "Load", type="primary", key=_sk(response_id, "load"), width="stretch"
     )
     do_reload = r3.button("Reload", key=_sk(response_id, "reload"), width="stretch")
-    if r4.button("Reset", key=_sk(response_id, "reset"), width="stretch"):
-        _clear_dialog_state(response_id, project_id)
-        st.toast("Cleared")
-        return  # nothing else this run; user starts fresh
+    # A callback runs before the next script run, so the ticket box and every field start empty.
+    r4.button(
+        "Reset", key=_sk(response_id, "reset"), width="stretch",
+        on_click=_clear_dialog_state, args=(response_id, project_id),
+    )
 
     if do_load or do_reload:
         with st.spinner("Loading ticket…"):
             try:
-                key_in = (raw or "").strip().upper()
+                shown = st.session_state.get(issue_store)
+                # Reload refreshes the ticket that is open; Load opens whatever is typed.
+                key_in = ((shown or {}).get("key") if do_reload and shown else raw or "").strip().upper()
                 if not _KEY_RE.match(key_in):
                     raise JiraError("Enter a valid ticket key, e.g. `ABC-123`.")
                 if required and key_in.split("-", 1)[0] != required:
@@ -225,13 +237,11 @@ def jira_action_dialog(
                 _assert_allowed(issue["key"], project)
                 st.session_state[issue_store] = issue
                 st.session_state[_sk(response_id, "raw")] = key_in
-                st.session_state[_sk(response_id, "pending_mention_user")] = (
-                    issue.get("reporter_username") or ""
-                )
-                st.session_state.pop(_sk(response_id, "body_override"), None)
-                if project_id is not None:
-                    st.session_state[f"jira_last_ticket_{project_id}"] = key_in
-                st.session_state["jira_last_ticket_global"] = key_in
+                if do_load:  # a different ticket: restart the comment; a plain reload keeps your edits
+                    st.session_state[_sk(response_id, "pending_mention_user")] = (
+                        issue.get("reporter_username") or ""
+                    )
+                    st.session_state.pop(_sk(response_id, "body_override"), None)
             except Exception as exc:
                 st.error(_msg(exc))
                 return
@@ -611,7 +621,8 @@ def jira_action_dialog(
             except Exception:
                 notes_lib = []
             if notes_lib:
-                pick = st.selectbox(
+                sn1, sn2 = st.columns([3, 1], vertical_alignment="bottom")
+                pick = sn1.selectbox(
                     "Saved resolution notes",
                     options=[None] + list(range(len(notes_lib))),
                     format_func=lambda i: (
@@ -621,8 +632,11 @@ def jira_action_dialog(
                     ),
                     key=_sk(response_id, "rn_pick"),
                 )
-                if pick is not None and st.button(
-                    "Use saved note", key=_sk(response_id, "rn_use")
+                if sn2.button(
+                    "Use saved note",
+                    key=_sk(response_id, "rn_use"),
+                    disabled=pick is None,
+                    width="stretch",
                 ):
                     st.session_state[_sk(response_id, "pending_res_notes")] = notes_lib[
                         pick
@@ -633,14 +647,14 @@ def jira_action_dialog(
                         )
                     st.toast("Note selected — fields update below")
 
-            cq1, cq2 = st.columns([3, 1])
+            cq1, cq2 = st.columns([3, 1], vertical_alignment="bottom")
             cq = cq1.text_input(
                 "Search Confluence",
                 key=_sk(response_id, "conf_q"),
                 label_visibility="collapsed",
                 placeholder="Search Confluence…",
             )
-            if cq2.button("Search", key=_sk(response_id, "conf_search")):
+            if cq2.button("Search", key=_sk(response_id, "conf_search"), width="stretch"):
                 q = (cq or "").strip()[:_MAX_QUERY_LEN]
                 if not q:
                     st.toast("Enter a search term")
@@ -656,26 +670,34 @@ def jira_action_dialog(
                             st.error(_msg(exc))
             hits = st.session_state.get(_sk(response_id, "conf_hits")) or []
             if hits:
-                pick = st.selectbox(
+                hp1, hp2 = st.columns([3, 1], vertical_alignment="bottom")
+                pick = hp1.selectbox(
                     "Page",
                     range(len(hits)),
                     format_func=lambda i: _safe_text(hits[i]["title"], 60),
                     key=_sk(response_id, "conf_pick"),
                 )
-                if st.button("Use page", key=_sk(response_id, "conf_use")):
+                if hp2.button("Use page", key=_sk(response_id, "conf_use"), width="stretch"):
                     _u = _safe_conf_url(hits[pick]["url"])
                     if _u:
                         st.session_state[_sk(response_id, "pending_conf_url")] = _u
                         st.toast("URL selected")
                     else:
                         st.error("Page URL is not http(s).")
-            use_ai_notes = st.checkbox(
+            dn1, dn2 = st.columns([2, 1], vertical_alignment="center")
+            use_ai_notes = dn1.toggle(
                 "Polish with AI (slower)",
                 value=False,
                 key=_sk(response_id, "conf_ai"),
-                help="Off = fast template from Confluence page. On = Ollama rewrite.",
+                help="Off = fast template from the Confluence page. On = AI rewrite.",
             )
-            if st.button("Draft notes", key=_sk(response_id, "conf_draft")):
+            if dn2.button(
+                "Draft notes",
+                key=_sk(response_id, "conf_draft"),
+                type="primary",
+                icon=":material/edit_note:",
+                width="stretch",
+            ):
                 conf_to_use = st.session_state.get(conf_key) or conf_url or ""
                 safe_conf = _safe_conf_url(conf_to_use) or ""
                 with st.spinner(
@@ -704,7 +726,8 @@ def jira_action_dialog(
             if notes_key not in st.session_state:
                 st.session_state[notes_key] = ""
             resolution_notes = st.text_area(
-                "Resolution notes", height=80, key=notes_key
+                "Resolution notes", height=120, key=notes_key,
+                placeholder="Draft notes appear here. Edit them before posting.",
             )
             if resolution_notes.strip() and st.button(
                 "Save note to library", key=_sk(response_id, "rn_save")
@@ -746,20 +769,22 @@ def jira_action_dialog(
         if len(bracket_labels) == 1:
             label = bracket_labels[0]
             key = _sk(response_id, "tf_" + label.lower().replace(" ", "_")[:40])
-            field_values[label] = st.text_input(
+            field_values[label] = st.text_area(
                 label,
                 key=key,
-                placeholder=f"Value for [{label}]",
+                height=68,
+                placeholder=f"Value for [{label}]: text or a link",
             )
         else:
             cols = st.columns(2)
             for i, label in enumerate(bracket_labels):
                 key = _sk(response_id, "tf_" + label.lower().replace(" ", "_")[:40])
                 with cols[i % 2]:
-                    field_values[label] = st.text_input(
+                    field_values[label] = st.text_area(
                         label,
                         key=key,
-                        placeholder=f"Value for [{label}]",
+                        height=68,
+                        placeholder=f"Value for [{label}]: text or a link",
                     )
 
     reporter = issue.get("reporter") or "Customer"
@@ -865,7 +890,7 @@ def jira_action_dialog(
         else []
     )
     for m in re.finditer(r"\[([^\]\n]{1,40})\]", preview or "") if post_comment else []:
-        if m.group(1).startswith("~"):
+        if is_wiki_markup(m.group(1)):  # links, attachments and mentions are content, not blanks
             continue
         if m.group(0) not in leftover:
             leftover.append(m.group(0))

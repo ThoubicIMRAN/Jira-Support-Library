@@ -47,7 +47,7 @@ from utils.errors import log_ignored, safe_message
 from utils.layout import card_columns, flash, show_flash
 from utils.personalization import PLACEHOLDER_HELP, personalize
 from views.bulk_jira import bulk_comment_dialog
-from views.jira_action_dialog import jira_action_dialog
+from views.jira_action_dialog import clear_dialog_state, jira_action_dialog
 from views.jira_panel import render_jira_panel
 
 logger = logging.getLogger(__name__)
@@ -320,6 +320,7 @@ def _render_response_card(
                 width="stretch",
                 help="Jira: comment, log time, transition",
             ):
+                clear_dialog_state(str(row.id))  # every open starts empty
                 jira_action_dialog(user, project, body, response_id=str(row.id))
             if next(slot).button(
                 "★" if is_fav else "☆",

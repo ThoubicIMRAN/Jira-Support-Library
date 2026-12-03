@@ -146,3 +146,15 @@ def execution_fingerprint(
         payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False
     ).encode("utf-8")
     return hashlib.sha256(encoded).hexdigest()
+
+
+def is_wiki_markup(inner: str) -> bool:
+    """True for the text inside ``[...]`` that is Jira markup, not an unfilled field.
+
+    ``[text|https://...]`` and ``[https://...]`` links, ``[^file.png]`` attachments and ``[~user]`` mentions.
+    A plain label such as ``[Location]`` or ``[URGENT]`` is not markup.
+    """
+    inner = (inner or "").strip()
+    return inner.startswith(("~", "^", "http://", "https://", "mailto:")) or bool(
+        re.search(r"\|\s*(https?://|mailto:|#|\^)", inner)
+    )

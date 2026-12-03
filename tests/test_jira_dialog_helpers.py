@@ -181,3 +181,12 @@ def test_view_module_reexports_helpers():
     assert dlg._sk("42", "idem") == "jira_dlg_42_idem"
     assert dlg._safe_text("a[b]") == "ab"
     assert dlg._MAX_EXTRA_USERS == h.MAX_EXTRA_USERS
+
+
+def test_links_attachments_and_mentions_are_not_unfilled_placeholders():
+    from services.jira_dialog_safety import is_wiki_markup
+
+    for inner in ("Request|https://example.com/r/1", "https://example.com/r/1", "^screen.png", "~priya", "Doc|#anchor"):
+        assert is_wiki_markup(inner), inner
+    for inner in ("Location", "URGENT", "request link", "a|b"):
+        assert not is_wiki_markup(inner), inner
