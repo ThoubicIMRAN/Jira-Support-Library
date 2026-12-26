@@ -30,7 +30,6 @@ from services.content_service import (
     create_response,
     delete_response,
     duplicate_response,
-    export_project_payload,
     find_near_duplicates,
     import_project_payload,
     update_response,
@@ -46,7 +45,6 @@ from services.workspace_service import (
 from utils.errors import log_ignored, safe_message
 from utils.layout import card_columns, flash, show_flash
 from utils.personalization import PLACEHOLDER_HELP, personalize
-from views.bulk_jira import bulk_comment_dialog
 from views.jira_action_dialog import clear_dialog_state, jira_action_dialog
 from views.jira_panel import render_jira_panel
 

@@ -19,7 +19,6 @@ def test_views_are_chosen_in_the_panel_not_in_tabs():
 
 
 def test_panel_state_defaults_and_selection(monkeypatch):
-    store = {}
 
     class FakeState(dict):
         pass

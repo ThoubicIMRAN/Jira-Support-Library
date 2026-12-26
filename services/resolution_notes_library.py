@@ -20,7 +20,7 @@ from sqlalchemy import DateTime, ForeignKey, Integer, String, Text, select
 from sqlalchemy.orm import Mapped, mapped_column
 
 from auth import allowed
-from database import Base, SessionLocal, engine, ensure_tables
+from database import Base, SessionLocal, ensure_tables
 from services.audit_service import record as audit
 
 logger = logging.getLogger(__name__)

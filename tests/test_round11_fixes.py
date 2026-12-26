@@ -5,7 +5,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -68,7 +67,6 @@ def test_quick_replies_are_gone_from_the_jira_dialog():
 
 def test_jira_non_json_response_becomes_a_clear_error(monkeypatch):
     from services import jira_client
-    from services.jira_client import JiraError
 
     class Resp:
         status_code = 200
@@ -87,7 +85,7 @@ def test_jira_non_json_response_becomes_a_clear_error(monkeypatch):
 
 
 def test_ensure_tables_creates_each_table_once():
-    from database import engine, ensure_tables, init_db
+    from database import ensure_tables, init_db
     from services.csat import CsatScore
 
     init_db()

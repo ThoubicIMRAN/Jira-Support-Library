@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import logging
-from html import escape
 from typing import Any, Callable, Sequence
 
 import streamlit as st

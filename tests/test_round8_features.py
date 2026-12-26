@@ -10,7 +10,9 @@ from pathlib import Path
 import pytest
 
 from database import SessionLocal, User, init_db
-from services import csat, followups, reminder_window as rw, ticket_resolutions, waiting_queue as wq
+from services import csat, followups, ticket_resolutions
+from services import reminder_window as rw
+from services import waiting_queue as wq
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -22,7 +24,12 @@ def _db():
 
 def _user() -> User:
     with SessionLocal() as db:
-        u = User(username=f"r8-{uuid.uuid4().hex[:8]}", full_name="Round eight", role="user", is_active=True)
+        u = User(
+            username=f"r8-{uuid.uuid4().hex[:8]}",
+            full_name="Round eight",
+            role="user",
+            is_active=True,
+        )
         db.add(u)
         db.commit()
         db.refresh(u)
@@ -32,10 +39,16 @@ def _user() -> User:
 # ------------------------------------------------------------ business hours
 def test_window_is_open_on_weekdays_between_the_hours_only():
     utc = timezone.utc
-    assert rw.in_window(datetime(2026, 12, 24, 10, 0, tzinfo=utc), "UTC", 9, 17)  # Thursday 10:00
+    assert rw.in_window(
+        datetime(2026, 12, 24, 10, 0, tzinfo=utc), "UTC", 9, 17
+    )  # Thursday 10:00
     assert not rw.in_window(datetime(2026, 12, 24, 8, 59, tzinfo=utc), "UTC", 9, 17)
-    assert not rw.in_window(datetime(2026, 12, 24, 17, 0, tzinfo=utc), "UTC", 9, 17)  # end is exclusive
-    assert not rw.in_window(datetime(2026, 12, 26, 10, 0, tzinfo=utc), "UTC", 9, 17)  # Saturday
+    assert not rw.in_window(
+        datetime(2026, 12, 24, 17, 0, tzinfo=utc), "UTC", 9, 17
+    )  # end is exclusive
+    assert not rw.in_window(
+        datetime(2026, 12, 26, 10, 0, tzinfo=utc), "UTC", 9, 17
+    )  # Saturday
 
 
 def test_window_respects_the_configured_zone():
@@ -46,13 +59,17 @@ def test_window_respects_the_configured_zone():
 
 
 def test_next_window_skips_the_weekend():
-    friday_evening = datetime(2026, 12, 25, 18, 0, tzinfo=timezone.utc)  # Christmas Day, a Friday
+    friday_evening = datetime(
+        2026, 12, 25, 18, 0, tzinfo=timezone.utc
+    )  # Christmas Day, a Friday
     opens = rw.next_window_start(friday_evening, "UTC", 9, 17)
     assert opens.weekday() == 0 and opens.hour == 9  # Monday 09:00
 
 
 def test_unknown_zone_falls_back_to_utc():
-    assert rw.in_window(datetime(2026, 12, 24, 10, 0, tzinfo=timezone.utc), "Not/AZone", 9, 17)
+    assert rw.in_window(
+        datetime(2026, 12, 24, 10, 0, tzinfo=timezone.utc), "Not/AZone", 9, 17
+    )
 
 
 # ---------------------------------------------------------------- check-ins
@@ -60,7 +77,9 @@ def test_checkin_is_three_business_days_and_skips_holidays():
     u = _user()
     due = followups.schedule_checkin(u.id, "SIT-900", today=date(2026, 12, 24))  # Thu
     assert due == date(2026, 12, 29)  # Thu + 3 business days = Tue
-    due2 = followups.schedule_checkin(u.id, "SIT-901", today=date(2026, 12, 24), holidays=[date(2026, 12, 28)])
+    due2 = followups.schedule_checkin(
+        u.id, "SIT-901", today=date(2026, 12, 24), holidays=[date(2026, 12, 28)]
+    )
     assert due2 == date(2026, 12, 30)
 
 
@@ -108,7 +127,10 @@ def test_pause_is_per_user():
 # -------------------------------------------------------- satisfaction backlog
 def test_pending_scores_are_resolved_tickets_without_a_score():
     agent = _user()
-    key_a, key_b = f"P{uuid.uuid4().hex[:5].upper()}-1", f"P{uuid.uuid4().hex[:5].upper()}-2"
+    key_a, key_b = (
+        f"P{uuid.uuid4().hex[:5].upper()}-1",
+        f"P{uuid.uuid4().hex[:5].upper()}-2",
+    )
     ticket_resolutions.record_resolution(agent.id, key_a)
     ticket_resolutions.record_resolution(agent.id, key_b)
     csat.record_csat(agent.id, key_a, key_a.split("-")[0], 5, "")
@@ -130,7 +152,9 @@ def test_shortcuts_cover_load_post_and_ctrl_enter_without_regex():
     from components import shortcuts
 
     script = shortcuts._SCRIPT
-    assert '"Load"' in script and '"Post to Jira"' in script and '"Post to all"' in script
+    assert (
+        '"Load"' in script and '"Post to Jira"' in script and '"Post to all"' in script
+    )
     assert "!b.disabled" in script and "RegExp" not in script
     assert "typing(doc.activeElement)" in script  # letters never fire while typing
 

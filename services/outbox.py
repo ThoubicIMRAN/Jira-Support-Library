@@ -12,13 +12,13 @@ Templates below are drafts. The team should approve their wording before enablin
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from typing import Any
 
 from sqlalchemy import Boolean, DateTime, Integer, String, Text, select
 from sqlalchemy.orm import Mapped, mapped_column
 
-from database import Base, SessionLocal, engine, utcnow, ensure_tables
+from database import Base, SessionLocal, utcnow, ensure_tables
 from services.audit_service import record as audit
 from utils.errors import log_ignored
 

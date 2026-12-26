@@ -24,13 +24,11 @@ if str(APP_DIR) not in sys.path:
     sys.path.insert(0, str(APP_DIR))
 
 import streamlit as st  # noqa: E402
-from sqlalchemy import select  # noqa: E402
 
 from auth import allowed, ensure_superadmin  # noqa: E402
 from components.cards import initials  # noqa: E402
-from components.icons import svg  # noqa: E402
 from config import APP_NAME, HEALTH_TOKEN  # noqa: E402
-from database import Category, Project, SessionLocal, User, init_db  # noqa: E402
+from database import Project, SessionLocal, User, init_db  # noqa: E402
 from seed_data import seed_if_empty  # noqa: E402
 from services.avatar_service import get_avatar_data_uri  # noqa: E402
 from services.cookie_service import delete_session_cookie, get_session_cookie  # noqa: E402

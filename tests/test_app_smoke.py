@@ -94,7 +94,11 @@ def test_signup_creates_a_plain_user_when_enabled(monkeypatch):
     import uuid as _uuid
 
     # unique per run: the test database persists between runs, so a fixed address collides
-    new_email = f"new.person.{_uuid.uuid4().hex[:8]}@example.com"
+    # Use a domain the configuration allows: the first OAUTH_ALLOWED_DOMAINS entry if set.
+    from services.security_policy import OAUTH_ALLOWED_DOMAINS
+
+    domain = OAUTH_ALLOWED_DOMAINS[0] if OAUTH_ALLOWED_DOMAINS else "example.com"
+    new_email = f"new.person.{_uuid.uuid4().hex[:8]}@{domain}"
     at = AppTest.from_file(APP, default_timeout=60)
     at.query_params["mode"] = "signup"
     at.run()
@@ -108,7 +112,9 @@ def test_signup_creates_a_plain_user_when_enabled(monkeypatch):
     assert not at.exception, [e.value for e in at.exception]
     with SessionLocal() as db:
         created = db.scalar(select(User).where(User.email == new_email))
-    assert created is not None and created.role == "user"
+    # On failure, show the form's own messages so the cause is visible.
+    messages = [e.value for e in at.error] + [w.value for w in at.warning]
+    assert created is not None and created.role == "user", messages
 
 
 # --------------------------------------------------------------------- My Dashboard

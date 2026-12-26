@@ -12,7 +12,7 @@ from typing import Any
 from sqlalchemy import DateTime, Integer, String, select
 from sqlalchemy.orm import Mapped, mapped_column
 
-from database import Base, SessionLocal, engine, utcnow, ensure_tables
+from database import Base, SessionLocal, utcnow, ensure_tables
 from utils.errors import log_ignored
 
 

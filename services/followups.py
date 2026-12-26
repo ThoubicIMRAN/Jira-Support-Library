@@ -12,7 +12,7 @@ from typing import Any
 from sqlalchemy import Boolean, Date, Integer, String, select
 from sqlalchemy.orm import Mapped, mapped_column
 
-from database import Base, SessionLocal, engine, ensure_tables
+from database import Base, SessionLocal, ensure_tables
 from services.waiting_queue import add_business_days
 from utils.errors import log_ignored
 

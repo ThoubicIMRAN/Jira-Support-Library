@@ -15,7 +15,7 @@ from typing import Any, Iterable
 from sqlalchemy import DateTime, Integer, String, Text, select
 from sqlalchemy.orm import Mapped, mapped_column
 
-from database import Base, SessionLocal, engine, utcnow, ensure_tables
+from database import Base, SessionLocal, utcnow, ensure_tables
 from services.audit_service import record as audit
 
 logger = logging.getLogger(__name__)

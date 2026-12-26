@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from html import escape
 
 import base64
 import hashlib
@@ -42,7 +41,6 @@ from services.resolution_notes_library import (
 from auth import allowed
 from services import dialog_memory as memory
 from config import RESOLUTION_NOTE_REQUIRED
-from components.icons import svg
 from utils.errors import log_ignored
 
 logger = logging.getLogger(__name__)

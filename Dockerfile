@@ -13,18 +13,6 @@ RUN useradd --create-home --uid 10001 appuser \
     && mkdir -p /app/data /app/backups \
     && chown -R appuser:appuser /app
 
-<<<<<<< HEAD
-# 1. Download dependencies first
-COPY requirements.txt .
-RUN --mount=type=cache,target=/root/.cache/pip \
-    pip download -d /tmp/wheels -r requirements.txt
-
-# 2. Install downloaded dependencies
-RUN pip install --no-index --find-links=/tmp/wheels -r requirements.txt \
-    && rm -rf /tmp/wheels
-
-# 3. Copy application (tests and unwanted files excluded via .dockerignore)
-=======
 # Install dependencies and remove what the app never imports, in ONE layer.
 # Files deleted in a later layer still take up space in the image, so every
 # download, install and cleanup step must share this single RUN.
@@ -41,7 +29,6 @@ RUN pip install --no-cache-dir -r requirements.txt \
 google_auth_oauthlib, webauthn, cryptography, PIL, bcrypt, jwt, httpx, requests, alembic, itsdangerous, dotenv, altair, pydeck; print('dependency check ok')"
 
 # Copy application (tests and unwanted files excluded via .dockerignore)
->>>>>>> 775e5bb (Release 2.7.0: layout, branding, theme overlays, Docker size)
 COPY --chown=appuser:appuser . .
 
 USER appuser

@@ -11,8 +11,8 @@ import pytest
 
 import config
 from database import init_db
-from services import csat, outbox as ob, outbox_worker as ow, reminder_window as rw
-from services import followups, waiting_queue as wq
+from services import outbox as ob, outbox_worker as ow, reminder_window as rw
+from services import waiting_queue as wq
 
 ROOT = Path(__file__).resolve().parents[1]
 NOW = datetime(2026, 12, 24, 10, 0, tzinfo=timezone.utc)

@@ -9,7 +9,6 @@ import streamlit as st
 
 from services import jira_service
 from services import waiting_queue as wq
-from utils.errors import log_ignored
 
 logger = logging.getLogger(__name__)
 
