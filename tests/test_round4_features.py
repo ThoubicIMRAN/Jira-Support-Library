@@ -8,7 +8,6 @@ import pytest
 
 from database import SessionLocal, User, init_db
 from services import dialog_memory as memory
-from tests.test_jira_post_flow import LIVE, _dialog_at, uid  # noqa: F401 - shared harness and fixture
 
 
 @pytest.fixture(autouse=True)

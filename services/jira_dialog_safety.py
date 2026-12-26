@@ -9,7 +9,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-from typing import Iterable
+from collections.abc import Iterable
 
 # Jira-format user mentions and library placeholders that must be filled
 # before the agent posts the comment to a ticket.

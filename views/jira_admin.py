@@ -69,7 +69,7 @@ def _render_aliases() -> None:
     # Existing Aliases
     if aliases:
         for a in aliases:
-            c1, c2, c3, c4 = st.columns([1, 3, 2, 1], vertical_alignment="center")
+            c1, c2, _c3, c4 = st.columns([1, 3, 2, 1], vertical_alignment="center")
             c1.code(a["jira_project_key"], language=None)
             c2.caption(f"{a['raw_name']}  →  **{a['friendly_label']}**")
             if c4.button(" ", icon=":material/delete:", key=f"jira_alias_del_{a['id']}", help="Delete alias"):
@@ -81,31 +81,30 @@ def _render_aliases() -> None:
     st.divider()
 
     # Add New Alias
-    with st.expander("Add new alias", expanded=False):
-        with st.form("jira_alias_form"):
-            f1, f2 = st.columns(2)
-            proj_key = f1.text_input(
-                "Jira project key", value="*", help="* = all projects"
-            )
-            raw = f2.text_input(
-                "Raw transition name", placeholder="e.g. Resolve this issue"
-            )
+    with st.expander("Add new alias", expanded=False), st.form("jira_alias_form"):
+        f1, f2 = st.columns(2)
+        proj_key = f1.text_input(
+            "Jira project key", value="*", help="* = all projects"
+        )
+        raw = f2.text_input(
+            "Raw transition name", placeholder="e.g. Resolve this issue"
+        )
 
-            label = st.text_input("Friendly label", placeholder="e.g. Resolve")
-            sort_order = st.number_input("Sort order", min_value=0, value=0, step=1)
+        label = st.text_input("Friendly label", placeholder="e.g. Resolve")
+        sort_order = st.number_input("Sort order", min_value=0, value=0, step=1)
 
-            if st.form_submit_button("Add alias", type="primary"):
-                try:
-                    jira_service.upsert_transition_alias(
-                        jira_project_key=proj_key,
-                        raw_name=raw,
-                        friendly_label=label,
-                        sort_order=int(sort_order),
-                    )
-                    st.toast("Alias saved.", icon=":material/check_circle:")
-                    st.rerun()
-                except ValueError as exc:
-                    st.error(safe_message(exc))
+        if st.form_submit_button("Add alias", type="primary"):
+            try:
+                jira_service.upsert_transition_alias(
+                    jira_project_key=proj_key,
+                    raw_name=raw,
+                    friendly_label=label,
+                    sort_order=int(sort_order),
+                )
+                st.toast("Alias saved.", icon=":material/check_circle:")
+                st.rerun()
+            except ValueError as exc:
+                st.error(safe_message(exc))
 
 
 def _render_chain_editor(ch: dict, chains: list[dict]) -> None:

@@ -2,7 +2,7 @@ import logging
 import os
 import secrets
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import bcrypt
 from sqlalchemy import select
@@ -87,7 +87,7 @@ def authenticate(username, password, *, client_ip: str = ""):
         record_attempt(identity, success)
         if not success:
             return None, "Invalid credentials or inactive account."
-        user.last_login = datetime.now(timezone.utc)
+        user.last_login = datetime.now(UTC)
         db.add(
             AuditLog(
                 user_id=user.id,

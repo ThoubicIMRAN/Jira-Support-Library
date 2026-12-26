@@ -66,7 +66,7 @@ def render(user=None) -> None:
     # 3 columns max makes it readable on standard monitors
     cols = st.columns(min(len(items), 3), gap="medium")
     for i, (name, val) in enumerate(items):
-        icon, color = _status_indicator(val)
+        icon, _color = _status_indicator(val)
         with cols[i % len(cols)]:
             st.metric(
                 label=name,

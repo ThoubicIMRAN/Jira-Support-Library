@@ -36,6 +36,7 @@ def _html_escape(text: str) -> str:
 
     return escape(text)
 from components.passkey_flow import passkey_flow
+from config import ALLOW_SELF_REGISTRATION
 from oauth_service import (
     OAuthError,
     configured,
@@ -44,7 +45,6 @@ from oauth_service import (
     start_google,
     start_microsoft,
 )
-from config import ALLOW_SELF_REGISTRATION
 from services.account_service import (
     accept_invitation,
     consume_reset_token,
@@ -54,9 +54,6 @@ from services.account_service import (
     validate_reset_token,
 )
 from services.cookie_service import set_session_cookie
-from services.rate_limit import RateLimitExceeded, limit_signup
-from services.security_policy import email_allowed
-from utils.errors import safe_message
 from services.passkey_service import (
     ORIGIN as PASSKEY_ORIGIN,
 )
@@ -67,7 +64,10 @@ from services.passkey_service import (
     finish_authentication,
     start_authentication,
 )
+from services.rate_limit import RateLimitExceeded, limit_signup
+from services.security_policy import email_allowed
 from services.session_service import create_session
+from utils.errors import safe_message
 from utils.validators import valid_password
 
 logger = logging.getLogger(__name__)
@@ -184,7 +184,7 @@ def _complete_login(user, auth_method: str = "local") -> None:
     # Clean up any expired-session flags
     keys_to_remove = [
         k
-        for k in st.session_state.keys()
+        for k in st.session_state
         if "expired" in k.lower() or (k.startswith("session") and k != "session_token")
     ]
     for k in keys_to_remove:
@@ -340,11 +340,11 @@ def create_account_screen() -> None:
                 st.error(safe_message(exc))
             except ValueError as exc:
                 st.error(safe_message(exc))
-            except Exception:  # noqa: BLE001
+            except Exception:
                 logger.exception("Registration failed")
                 st.error("Registration failed. Please try again.")
             else:
-                user, error = authenticate(address, password)
+                user, _error = authenticate(address, password)
                 if user:
                     st.success("Account created. Signing you in…")
                     time.sleep(0.7)
@@ -474,7 +474,7 @@ def _render_sign_in() -> None:
     ):
         try:
             authentication = start_authentication()
-        except Exception:  # noqa: BLE001
+        except Exception:
             logger.exception("Could not start passkey authentication")
             st.error("Could not start passkey sign-in. Please try again.")
         else:
@@ -511,7 +511,7 @@ def _render_sign_in() -> None:
                     )
                 try:
                     user = finish_authentication(result, pending["challenge"])
-                except Exception:  # noqa: BLE001
+                except Exception:
                     logger.exception("Could not complete passkey authentication")
                     st.error("Could not verify the passkey. Please try again.")
                 else:

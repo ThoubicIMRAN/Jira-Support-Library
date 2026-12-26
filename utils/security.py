@@ -26,10 +26,10 @@ from functools import lru_cache
 from cryptography.fernet import Fernet, InvalidToken
 
 __all__ = [
-    "token_urlsafe",
-    "token_hash",
-    "encrypt_secret",
     "decrypt_secret",
+    "encrypt_secret",
+    "token_hash",
+    "token_urlsafe",
 ]
 
 

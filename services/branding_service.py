@@ -40,9 +40,7 @@ def _sniff(mime: str, data: bytes) -> bool:
         return False
     if not any(data.startswith(sig) for sig in signatures):
         return False
-    if mime == "image/webp" and data[8:12] != b"WEBP":
-        return False
-    return True
+    return not (mime == "image/webp" and data[8:12] != b"WEBP")
 
 
 @st.cache_data(ttl=300, show_spinner=False)

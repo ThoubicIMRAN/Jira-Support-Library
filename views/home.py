@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import logging
-from typing import Any, Callable, Sequence
+from collections.abc import Callable, Sequence
+from typing import Any
 
 import streamlit as st
 from sqlalchemy import func, select
@@ -18,9 +19,9 @@ from components.cards import (
     section_header,
 )
 from database import Category, Project, Response, SessionLocal
+from services.audit_service import record as audit
 from services.project_access import visible_project_ids
 from services.workspace_service import pinned_project_ids, toggle_pin
-from services.audit_service import record as audit
 from utils.layout import card_columns
 from utils.navigation import PAGE_PROJECT, goto
 from utils.validators import clean_key, valid_hex_color
@@ -92,7 +93,7 @@ def _load_project_rows() -> list:
         )
         .outerjoin(cat_counts, cat_counts.c.pid == Project.id)
         .outerjoin(resp_counts, resp_counts.c.pid == Project.id)
-        .where(Project.is_deleted == False)  # noqa: E712
+        .where(Project.is_deleted == False)
         .order_by(Project.sort_order, Project.id)
     )
     with SessionLocal() as db:
@@ -186,7 +187,7 @@ def _render_cards(
         if pin_clicked:
             try:
                 toggle_pin(user_id, project.id)
-            except Exception:  # noqa: BLE001
+            except Exception:
                 logger.exception("Pin toggle failed for project %s", project.id)
                 st.error("Could not update the pin. Please try again.")
             else:
@@ -223,7 +224,7 @@ def render(user) -> None:
 
     try:
         rows = _load_project_rows()
-    except Exception:  # noqa: BLE001
+    except Exception:
         logger.exception("Could not load project rows")
         st.error(
             "Could not load libraries. Refresh the page; if it persists, check the Health page."

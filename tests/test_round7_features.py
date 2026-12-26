@@ -11,7 +11,8 @@ import pytest
 import services.jira_post_flow as flow
 from config import JSM_WAITING_STATUSES
 from database import SessionLocal, User, init_db
-from services import csat, ticket_resolutions, waiting_queue as wq
+from services import csat, ticket_resolutions
+from services import waiting_queue as wq
 
 
 @pytest.fixture(autouse=True)

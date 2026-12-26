@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 
 
 def _parse_day(raw: str | None) -> date | None:
@@ -34,14 +34,12 @@ def issue_badges(issue: dict, *, stale_days: int = 14) -> list[str]:
     if due is not None:
         if due < today:
             badges.append("overdue")
-        elif due <= today.replace() and (due - today).days <= 2:
-            badges.append("due_soon")
-        elif (due - today).days <= 2:
+        elif due <= today.replace() and (due - today).days <= 2 or (due - today).days <= 2:
             badges.append("due_soon")
 
     updated = _parse_dt(issue.get("updated"))
     if updated is not None:
-        age = (datetime.now(timezone.utc) - updated.astimezone(timezone.utc)).days
+        age = (datetime.now(UTC) - updated.astimezone(UTC)).days
         if age >= stale_days:
             badges.append("stale")
         elif age >= max(7, stale_days // 2):
@@ -49,7 +47,7 @@ def issue_badges(issue: dict, *, stale_days: int = 14) -> list[str]:
 
     created = _parse_dt(issue.get("created"))
     if created is not None and "overdue" not in badges:
-        cage = (datetime.now(timezone.utc) - created.astimezone(timezone.utc)).days
+        cage = (datetime.now(UTC) - created.astimezone(UTC)).days
         if cage >= 30 and "stale" not in badges:
             badges.append("aging")
 

@@ -175,7 +175,7 @@ def bulk_comment_dialog(user, project=None) -> None:
                 except BulkError as exc:
                     st.error(safe_message(exc))
                     return
-                except Exception:  # noqa: BLE001
+                except Exception:
                     logger.exception("Bulk comment run failed")
                     st.error(
                         "The bulk comment could not be completed. See the log for details."

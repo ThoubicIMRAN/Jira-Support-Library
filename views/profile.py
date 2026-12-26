@@ -81,7 +81,7 @@ def _load_projects_and_overrides(
         projects = list(
             db.scalars(
                 select(Project)
-                .where(Project.is_deleted == False)  # noqa: E712
+                .where(Project.is_deleted == False)
                 .order_by(Project.sort_order, Project.id)
             ).all()
         )
@@ -112,7 +112,7 @@ def _load_fresh_user(user_id: int) -> User | None:
     try:
         with SessionLocal() as db:
             return db.get(User, user_id)
-    except Exception:  # noqa: BLE001
+    except Exception:
         logger.exception("Could not reload user %s", user_id)
         return None
 
@@ -210,7 +210,7 @@ def _render_passkeys(user) -> None:
 
     try:
         passkeys = list_passkeys(user.id)
-    except Exception:  # noqa: BLE001
+    except Exception:
         logger.exception("Could not load passkeys for user %s", user.id)
         st.error("Could not load passkeys. Please try again.")
         return
@@ -228,7 +228,7 @@ def _render_passkeys(user) -> None:
                 user.username,
                 user.full_name or user.username,
             )
-        except Exception:  # noqa: BLE001
+        except Exception:
             logger.exception(
                 "Could not start passkey registration for user %s", user.id
             )
@@ -270,7 +270,7 @@ def _render_passkeys(user) -> None:
                         pending["challenge"],
                         pending["device_name"],
                     )
-                except Exception:  # noqa: BLE001
+                except Exception:
                     logger.exception("Could not save passkey for user %s", user.id)
                     st.error("Could not save the passkey. Please try again.")
                 else:
@@ -296,7 +296,7 @@ def _render_passkeys(user) -> None:
                 removed = remove_passkey(user.id, passkey["id"])
             except ValueError as exc:
                 st.warning(safe_message(exc))
-            except Exception:  # noqa: BLE001
+            except Exception:
                 logger.exception(
                     "Could not remove passkey %s for user %s", passkey["id"], user.id
                 )
@@ -372,7 +372,7 @@ def _handle_avatar_upload(up, user) -> None:
         )
     except AvatarError as exc:
         st.error(safe_message(exc))
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         logger.exception("Avatar save failed for user %s", user.id)
         st.error(f"Could not save photo: {safe_message(exc)}")
     else:
@@ -387,7 +387,7 @@ def _handle_avatar_remove(user) -> None:
             actor_id=user.id,
             actor_role=getattr(user, "role", None),
         )
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         logger.exception("Avatar remove failed for user %s", user.id)
         st.error(f"Could not remove photo: {safe_message(exc)}")
     else:
@@ -462,7 +462,7 @@ def render_profile_form(user) -> None:
     except ProfileValidationError as exc:
         logger.warning("Profile validation failed for user %s: %s", user.id, exc)
         st.error(safe_message(exc))
-    except Exception:  # noqa: BLE001
+    except Exception:
         logger.exception("Profile save failed for user %s", user.id)
         st.error("Could not save profile. Please try again.")
     else:
@@ -509,7 +509,7 @@ def _render_linked_identity(
         ):
             try:
                 _unlink_identity(user.id, provider)
-            except Exception:  # noqa: BLE001
+            except Exception:
                 logger.exception(
                     "Could not unlink provider %s for user %s", provider, user.id
                 )
@@ -545,7 +545,7 @@ def render_linked_identities(user) -> None:
 
     try:
         identities = _load_identities(user.id)
-    except Exception:  # noqa: BLE001
+    except Exception:
         logger.exception("Could not load sign-in methods for user %s", user.id)
         st.error("Could not load sign-in methods. Please try again.")
         return

@@ -10,10 +10,9 @@ import os
 import threading
 import time
 from collections import defaultdict, deque
-from typing import Deque
 
 _lock = threading.Lock()
-_buckets: dict[str, Deque[float]] = defaultdict(deque)
+_buckets: dict[str, deque[float]] = defaultdict(deque)
 
 
 class RateLimitExceeded(ValueError):
@@ -35,12 +34,10 @@ def _rate_limits_disabled() -> bool:
     if os.getenv("RATE_LIMIT_DISABLED", "").strip().lower() in {"1", "true", "yes"}:
         return True
     # pytest sets this when running the test suite
-    if os.getenv("PYTEST_CURRENT_TEST"):
-        return True
-    return False
+    return bool(os.getenv("PYTEST_CURRENT_TEST"))
 
 
-def _prune(q: Deque[float], window: float, now: float) -> None:
+def _prune(q: deque[float], window: float, now: float) -> None:
     while q and q[0] <= now - window:
         q.popleft()
 

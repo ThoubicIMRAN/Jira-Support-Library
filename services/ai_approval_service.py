@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from sqlalchemy import select
 
@@ -132,7 +132,7 @@ def approve_pending(
         )
         row.status = "approved"
         row.reviewer_id = reviewer_id
-        row.reviewed_at = datetime.now(timezone.utc)
+        row.reviewed_at = datetime.now(UTC)
         db.add(
             AuditLog(
                 user_id=reviewer_id,
@@ -158,7 +158,7 @@ def reject_pending(pending_id: int, reviewer_id: int, note: str = "") -> bool:
         row.status = "rejected"
         row.reviewer_id = reviewer_id
         row.review_note = (note or "")[:500] or None
-        row.reviewed_at = datetime.now(timezone.utc)
+        row.reviewed_at = datetime.now(UTC)
         db.add(
             AuditLog(
                 user_id=reviewer_id,

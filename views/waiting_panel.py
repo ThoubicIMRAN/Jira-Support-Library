@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 
 import streamlit as st
 
@@ -24,8 +24,8 @@ _BUCKET_LABEL = {
 
 def _days(since: datetime) -> int:
     if since.tzinfo is None:
-        since = since.replace(tzinfo=timezone.utc)
-    return (datetime.now(timezone.utc) - since).days
+        since = since.replace(tzinfo=UTC)
+    return (datetime.now(UTC) - since).days
 
 
 def _table_rows(items: list[dict]) -> list[dict]:
@@ -58,7 +58,7 @@ def _check_replies(user, rows: list[dict]) -> str:
     """Read Jira comments for waiting tickets and record any new customer reply."""
     try:
         me = jira_service.my_account_id(user.id)
-    except Exception:  # noqa: BLE001 - shown as a safe message
+    except Exception:
         logger.warning("my_account_id failed", exc_info=True)
         return "Could not reach Jira. Check your Jira connection under Settings."
     found = 0
@@ -68,7 +68,7 @@ def _check_replies(user, rows: list[dict]) -> str:
             continue
         try:
             comments = jira_service.list_comments(user.id, row["ticket_key"])
-        except Exception:  # noqa: BLE001
+        except Exception:
             failed += 1
             logger.warning("list_comments failed for %s", row["ticket_key"], exc_info=True)
             continue
@@ -122,9 +122,9 @@ def _detail(user, key: str, row: dict | None) -> None:
         wq.park_note(user.id, key, note)
         st.toast("Note saved")
 
+    from config import REMINDER_END_HOUR, REMINDER_START_HOUR, REMINDER_TIMEZONE
     from services import followups
     from services import reminder_window as rw
-    from config import REMINDER_END_HOUR, REMINDER_START_HOUR, REMINDER_TIMEZONE
 
     paused = row.get("paused", False)
     pause_on = st.checkbox(
@@ -137,11 +137,11 @@ def _detail(user, key: str, row: dict | None) -> None:
         (followups.pause_reminders if pause_on else followups.resume_reminders)(user.id, key)
         st.rerun()
 
-    inside = rw.in_window(datetime.now(timezone.utc), REMINDER_TIMEZONE, REMINDER_START_HOUR, REMINDER_END_HOUR)
+    inside = rw.in_window(datetime.now(UTC), REMINDER_TIMEZONE, REMINDER_START_HOUR, REMINDER_END_HOUR)
     if inside:
         st.caption(f"Reminder window is open ({REMINDER_START_HOUR:02d}:00–{REMINDER_END_HOUR:02d}:00, {REMINDER_TIMEZONE}).")
     else:
-        opens = rw.next_window_start(datetime.now(timezone.utc), REMINDER_TIMEZONE, REMINDER_START_HOUR, REMINDER_END_HOUR)
+        opens = rw.next_window_start(datetime.now(UTC), REMINDER_TIMEZONE, REMINDER_START_HOUR, REMINDER_END_HOUR)
         st.caption(f"Outside the reminder window. Next opening: {opens:%a %d %b, %H:%M} {REMINDER_TIMEZONE}.")
 
     _queue_section(user, key, row)

@@ -10,13 +10,13 @@ import logging
 import shutil
 import subprocess
 import sys
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from config import BACKUP_DIR, BACKUP_RETENTION_DAYS, DATABASE_URL  # noqa: E402
+from config import BACKUP_DIR, BACKUP_RETENTION_DAYS, DATABASE_URL
 
 logger = logging.getLogger(__name__)
 
@@ -32,7 +32,7 @@ def main() -> str:
 
     target_dir = Path(BACKUP_DIR).resolve()
     target_dir.mkdir(parents=True, exist_ok=True)
-    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     target = target_dir / f"jira_library_{stamp}.sql"
     uri = DATABASE_URL.replace("postgresql+psycopg://", "postgresql://", 1)
 
@@ -52,9 +52,9 @@ def main() -> str:
         text=True,
     )
 
-    cutoff = datetime.now(timezone.utc) - timedelta(days=BACKUP_RETENTION_DAYS)
+    cutoff = datetime.now(UTC) - timedelta(days=BACKUP_RETENTION_DAYS)
     for item in target_dir.glob("jira_library_*.sql"):
-        if datetime.fromtimestamp(item.stat().st_mtime, timezone.utc) < cutoff:
+        if datetime.fromtimestamp(item.stat().st_mtime, UTC) < cutoff:
             item.unlink()
     sys.stdout.write(f"{target}\n")
     return str(target)

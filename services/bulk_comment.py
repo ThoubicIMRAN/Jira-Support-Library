@@ -24,7 +24,7 @@ from utils.personalization import personalize
 logger = logging.getLogger(__name__)
 
 _KEY_RE = re.compile(r"[A-Z][A-Z0-9]+-\d+")
-_CONTEXT_RE = re.compile(r"@(R|SUMMARY|ASSIGNEE|STATUS)\b", re.I)
+_CONTEXT_RE = re.compile(r"@(R|SUMMARY|ASSIGNEE|STATUS)\b", re.IGNORECASE)
 
 
 class BulkError(ValueError):
@@ -155,7 +155,7 @@ def post_bulk_comment(
                     [k, "skipped (authentication failed)"] for k in keys[index + 1 :]
                 )
                 break
-        except Exception:  # noqa: BLE001
+        except Exception:
             logger.exception("Bulk comment failed for %s", key)
             failed.append([key, "unexpected error (see server log)"])
         if pause and index < len(keys) - 1:

@@ -6,8 +6,7 @@ import base64
 import json
 import logging
 import os
-from datetime import datetime, timezone
-from typing import Optional
+from datetime import UTC, datetime
 from urllib.parse import urlsplit, urlunsplit
 
 from sqlalchemy import func, select
@@ -283,7 +282,7 @@ def credential_known(credential_id: str) -> bool:
         )
 
 
-def finish_authentication(credential: dict, expected_challenge: str) -> Optional[User]:
+def finish_authentication(credential: dict, expected_challenge: str) -> User | None:
     """Verify assertion and return the User on success."""
     _require_enabled()
     cred_id = credential.get("id")
@@ -317,8 +316,8 @@ def finish_authentication(credential: dict, expected_challenge: str) -> Optional
             return None
 
         row.sign_count = verification.new_sign_count
-        row.last_used_at = datetime.now(timezone.utc)
-        user.last_login = datetime.now(timezone.utc)
+        row.last_used_at = datetime.now(UTC)
+        user.last_login = datetime.now(UTC)
         audit(db, user.id, "login", "user", user.id, "passkey")
         db.commit()
         return user

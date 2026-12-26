@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 import re
 from collections import Counter
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pandas as pd
 import plotly.express as px
@@ -19,9 +19,9 @@ from services.jira_service import JiraError
 from services.preference_service import DEFAULTS
 from services.rate_limit import RateLimitExceeded, limit_sensitive_api
 from services.sla_utils import issue_badges
+from utils import panel_state as ps
 from utils.errors import safe_message
 from utils.navigation import PAGE_SETTINGS, goto
-from utils import panel_state as ps
 
 logger = logging.getLogger(__name__)
 
@@ -65,7 +65,7 @@ def _jira_url(key: str) -> str | None:
 def _badges(it: dict) -> list[str]:
     try:
         return list(issue_badges(it) or [])
-    except Exception:  # noqa: BLE001 - a bad date on one issue must not break the page
+    except Exception:
         logger.debug("issue_badges failed for %s", it.get("key"), exc_info=True)
         return []
 
@@ -136,7 +136,7 @@ def _load_queue(user, max_n: int, include_unassigned: bool) -> list[dict] | None
         st.warning(safe_message(exc))
     except JiraError as exc:
         st.error(safe_message(exc))
-    except Exception:  # noqa: BLE001
+    except Exception:
         logger.exception("My queue load failed")
         st.error("Could not load your queue. Check your Jira connection in Personal settings.")
     return None
@@ -155,7 +155,7 @@ def _queue_tickets(keys: list[str]) -> None:
 
 
 def _minutes_since(moment: datetime) -> int:
-    return int((datetime.now(timezone.utc) - moment).total_seconds() // 60)
+    return int((datetime.now(UTC) - moment).total_seconds() // 60)
 
 
 def _days_since(it: dict) -> int | None:
@@ -226,7 +226,7 @@ def render(user) -> None:
             del st.session_state[k]  # drop caches for other settings
         loaded = _load_queue(user, max_n, show_unassigned)
         if loaded is not None:
-            st.session_state[cache_key] = {"issues": loaded, "at": datetime.now(timezone.utc)}
+            st.session_state[cache_key] = {"issues": loaded, "at": datetime.now(UTC)}
     cached = st.session_state.get(cache_key) or {}
     issues = _enrich(cached.get("issues") or [])
     loaded_at = cached.get("at")

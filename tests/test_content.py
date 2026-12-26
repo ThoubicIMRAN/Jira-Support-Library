@@ -98,7 +98,7 @@ def test_move_project_with_duplicate_sort_orders():
             for p in db.scalars(
                 select(P).where(P.is_deleted == False).order_by(P.sort_order, P.id)
             ).all()
-        ]  # noqa: E712
+        ]
     assert cs.move_project(ids[0], 1, 1) is True
     with SessionLocal() as db:
         order = [
@@ -106,5 +106,5 @@ def test_move_project_with_duplicate_sort_orders():
             for p in db.scalars(
                 select(P).where(P.is_deleted == False).order_by(P.sort_order, P.id)
             ).all()
-        ]  # noqa: E712
+        ]
     assert order[1] == ids[0]

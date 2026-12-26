@@ -23,25 +23,25 @@ APP_DIR = Path(__file__).resolve().parent
 if str(APP_DIR) not in sys.path:
     sys.path.insert(0, str(APP_DIR))
 
-import streamlit as st  # noqa: E402
+import streamlit as st
 
-from auth import allowed, ensure_superadmin  # noqa: E402
-from components.cards import initials  # noqa: E402
-from config import APP_NAME, HEALTH_TOKEN  # noqa: E402
-from database import Project, SessionLocal, User, init_db  # noqa: E402
-from seed_data import seed_if_empty  # noqa: E402
-from services.avatar_service import get_avatar_data_uri  # noqa: E402
-from services.cookie_service import delete_session_cookie, get_session_cookie  # noqa: E402
-from services.notification_service import unread_count  # noqa: E402
+from auth import allowed, ensure_superadmin
+from components.cards import initials
+from config import APP_NAME, HEALTH_TOKEN
+from database import Project, SessionLocal, User, init_db
+from seed_data import seed_if_empty
+from services.avatar_service import get_avatar_data_uri
+from services.cookie_service import delete_session_cookie, get_session_cookie
+from services.notification_service import unread_count
 from services.preference_service import (
     DEFAULTS,
     get_preferences,
     preference_css,
     save_preferences,
-)  # noqa: E402
-from services.session_service import revoke_session, validate_session  # noqa: E402
-from utils.logging_config import configure_logging, new_correlation_id  # noqa: E402
-from utils.navigation import (  # noqa: E402
+)
+from services.session_service import revoke_session, validate_session
+from utils.logging_config import configure_logging, new_correlation_id
+from utils.navigation import (
     PAGE_ADMIN,
     PAGE_ADMIN_SETTINGS,
     PAGE_AI,
@@ -58,7 +58,7 @@ from utils.navigation import (  # noqa: E402
     PAGE_WORKSPACE,
     goto,
 )
-from views import (  # noqa: E402
+from views import (
     admin_panel,
     admin_settings,
     ai_assistant,
@@ -72,7 +72,7 @@ from views import (  # noqa: E402
     project_view,
     security_admin,
     settings,
-    support,  # noqa: F401
+    support,
     whats_new,
     workspace,
 )
@@ -132,7 +132,7 @@ def _stylesheet_html(path_str: str) -> str:
     Streamlit sends every element again on each rerun, so a smaller block means less data per click.
     """
     text = Path(path_str).read_text(encoding="utf-8")
-    text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
+    text = re.sub(r"/\*.*?\*/", "", text, flags=re.DOTALL)
     text = re.sub(r"\s+", " ", text)
     text = re.sub(r"\s*([{};:,>])\s*", r"\1", text)
     return "<style>" + text.strip() + "</style>"
@@ -165,7 +165,7 @@ def _bootstrap_once() -> bool:
 
 try:
     _bootstrap_once()
-except Exception:  # noqa: BLE001
+except Exception:
     logger.exception("Application bootstrap failed")
     st.error("The application could not start. Please contact your administrator.")
     st.stop()
@@ -254,7 +254,7 @@ def _toggle_theme() -> None:
 def _safe_unread() -> int:
     try:
         return unread_count(user.id)
-    except Exception:  # noqa: BLE001
+    except Exception:
         logger.exception("Could not compute unread notifications")
         return 0
 
@@ -274,7 +274,7 @@ def _crumb_label() -> str:
                 project = db.get(Project, st.session_state["project_id"])
             if project and project.name:
                 return project.name
-        except Exception:  # noqa: BLE001
+        except Exception:
             logger.exception("Could not load project name for breadcrumb")
     return BREADCRUMB_LABELS.get(page, "")
 
@@ -392,7 +392,8 @@ def _render_top_bar() -> None:
         goto(PAGE_HOME, clear_project=True)
 
 
-from components.shortcuts import install_shortcuts  # noqa: E402
+from components.shortcuts import install_shortcuts
+
 install_shortcuts()
 _render_top_bar()
 
@@ -409,7 +410,7 @@ def _dashboard_has_replies() -> bool:
     """A red dot on My Dashboard when a waiting ticket has a new customer reply."""
     try:
         return _replies_waiting(int(user.id))
-    except Exception:  # noqa: BLE001
+    except Exception:
         logger.exception("Could not read waiting replies for the rail")
         return False
 
@@ -424,7 +425,7 @@ def _render_sidebar() -> None:
         render_panel(user, page)
 
 
-from services.perf import timed  # noqa: E402
+from services.perf import timed
 
 with timed("sidebar"):
     _render_sidebar()
@@ -433,7 +434,7 @@ _page_start = time.perf_counter()
 try:
     with timed(f"page:{page}"):
         PAGE_RENDERERS[page](user)
-except Exception:  # noqa: BLE001
+except Exception:
     logger.exception("Unhandled error while rendering page %s", page)
     st.error(
         "Something went wrong while loading this page. "
@@ -442,6 +443,6 @@ except Exception:  # noqa: BLE001
     st.caption(f"Reference: {st.session_state.get('correlation_id', 'n/a')}")
 logger.info("page %s rendered in %.0f ms", page, (time.perf_counter() - _page_start) * 1000)
 
-from components.footer import render_footer  # noqa: E402
+from components.footer import render_footer
 
 render_footer()

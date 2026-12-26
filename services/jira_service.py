@@ -6,7 +6,7 @@ import logging
 import re
 import threading
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import select
@@ -67,7 +67,7 @@ def normalize_time_spent(raw: str) -> str:
         if whole:
             parts.append(f"{whole}h")
         if frac > 0:
-            parts.append(f"{int(round(frac * 60))}m")
+            parts.append(f"{round(frac * 60)}m")
         elif not mins and whole == 0:
             parts.append("0h")
     if mins:
@@ -162,7 +162,7 @@ def save_user_credentials(
         row.encrypted_secret = encrypt_secret(secret.strip())
         row.display_name = display
         row.is_valid = True
-        row.last_tested_at = datetime.now(timezone.utc)
+        row.last_tested_at = datetime.now(UTC)
         db.commit()
     _audit(user_id, "jira_connect", "-", f"Connected as {display}")
     return {"display_name": display, "account_id": me.get("accountId") or me.get("key")}

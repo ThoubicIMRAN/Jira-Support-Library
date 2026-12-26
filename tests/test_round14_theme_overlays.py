@@ -31,7 +31,7 @@ def test_overlay_rules_use_tokens_not_hard_coded_theme_colors():
     block = _css().split("Native overlays and fields follow the app theme.", 1)[1]
     assert "var(--bg2)" in block and "var(--text)" in block
     # no literal light/dark palette values inside the overlay block
-    assert not re.search(r"#(?:fff|ffffff|111827|0b0f1c|e8edf8|eef2fb)\b", block, re.I)
+    assert not re.search(r"#(?:fff|ffffff|111827|0b0f1c|e8edf8|eef2fb)\b", block, re.IGNORECASE)
 
 
 def test_overlay_rules_cover_menus_options_date_fields_and_dialog_close():

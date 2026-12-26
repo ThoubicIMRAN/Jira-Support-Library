@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-
 import base64
 import hashlib
 import logging
@@ -11,7 +10,16 @@ import uuid
 
 import streamlit as st
 
-from config import JIRA_BASE_URL, JIRA_ENABLED, JIRA_MAX_ATTACHMENT_MB, JIRA_PRODUCT
+from auth import allowed
+from components.rich_paste import rich_paste_text_area
+from config import (
+    JIRA_BASE_URL,
+    JIRA_ENABLED,
+    JIRA_MAX_ATTACHMENT_MB,
+    JIRA_PRODUCT,
+    RESOLUTION_NOTE_REQUIRED,
+)
+from services import dialog_memory as memory
 from services import jira_service
 from services.confluence_client import ConfluenceError
 from services.jira_client import JiraError
@@ -29,7 +37,6 @@ from services.jira_dialog_safety import (
 from services.jira_post_flow import run_post_steps
 from services.jira_text import build_comment_preview
 from services.jira_transition_chains import chains_for_project
-from components.rich_paste import rich_paste_text_area
 from services.resolution_notes_library import (
     NotesError,
     create_note,
@@ -38,9 +45,6 @@ from services.resolution_notes_library import (
     list_notes,
     update_note,
 )
-from auth import allowed
-from services import dialog_memory as memory
-from config import RESOLUTION_NOTE_REQUIRED
 from utils.errors import log_ignored
 
 logger = logging.getLogger(__name__)
@@ -234,8 +238,8 @@ def _manage_saved_notes(response_id: str, notes_lib: list[dict], user) -> None:
 def _similar_resolved_panel(response_id: str, user, issue: dict) -> None:
     """Up to five resolved tickets from the same project. 'Use closing comment' copies a
     past closing comment into Resolution notes (the agent reviews it before posting)."""
-    from services.similar_tickets import find_similar_resolved
     from services import jira_service as _js
+    from services.similar_tickets import find_similar_resolved
 
     found_key = _sk(response_id, "similar_found")
     if st.button("Find similar resolved tickets", key=_sk(response_id, "similar_find")):

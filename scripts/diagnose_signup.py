@@ -20,11 +20,11 @@ sys.path.insert(0, str(ROOT))
 os.environ.setdefault("APP_ENV", "development")
 os.environ.setdefault("APP_SECRET_KEY", "diagnose-signup-only-0123456789abcdefghij")
 
-from streamlit.testing.v1 import AppTest  # noqa: E402
+from sqlalchemy import select
+from streamlit.testing.v1 import AppTest
 
-import views.login as login_view  # noqa: E402
-from database import SessionLocal, User, init_db  # noqa: E402
-from sqlalchemy import select  # noqa: E402
+import views.login as login_view
+from database import SessionLocal, User, init_db
 
 PASSWORD = "Diagnose#Signup2026"
 

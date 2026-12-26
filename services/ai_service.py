@@ -13,7 +13,7 @@ import hashlib
 import json
 import logging
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import httpx
 import numpy as np
@@ -72,7 +72,7 @@ Output ONLY the response text — no title, no markdown fences, no commentary.
 
 
 def _utcnow():
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def _hash_text(text: str) -> str:
@@ -289,7 +289,7 @@ def generate_from_ticket(
             r"@(NAME|DESIGNATION|ROLE|R|DATE)\b",
             lambda m: values[m.group(1).upper()],
             body or "",
-            flags=re.I,
+            flags=re.IGNORECASE,
         )
 
     if matched:

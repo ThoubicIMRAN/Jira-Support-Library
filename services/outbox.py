@@ -12,13 +12,13 @@ Templates below are drafts. The team should approve their wording before enablin
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import Boolean, DateTime, Integer, String, Text, select
 from sqlalchemy.orm import Mapped, mapped_column
 
-from database import Base, SessionLocal, utcnow, ensure_tables
+from database import Base, SessionLocal, ensure_tables, utcnow
 from services.audit_service import record as audit
 from utils.errors import log_ignored
 
@@ -78,7 +78,7 @@ def _ensure_table() -> None:
 
 
 def _aware(dt: datetime) -> datetime:
-    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+    return dt if dt.tzinfo else dt.replace(tzinfo=UTC)
 
 
 def enqueue(
@@ -126,7 +126,7 @@ def enqueue_satisfaction(user_id: int, ticket_key: str, *, now: datetime | None 
 
     if not SATISFACTION_REQUESTS_ENABLED:
         return None
-    now = now or datetime.now(timezone.utc)
+    now = now or datetime.now(UTC)
     first = enqueue(user_id, ticket_key, KIND_SAT_FIRST, TEMPLATES[KIND_SAT_FIRST], not_before=now)
     next_day = add_business_days(now.date(), 1, holidays=holidays)
     enqueue(
@@ -134,7 +134,7 @@ def enqueue_satisfaction(user_id: int, ticket_key: str, *, now: datetime | None 
         ticket_key,
         KIND_SAT_REMINDER,
         TEMPLATES[KIND_SAT_REMINDER],
-        not_before=datetime(next_day.year, next_day.month, next_day.day, 9, 0, tzinfo=timezone.utc),
+        not_before=datetime(next_day.year, next_day.month, next_day.day, 9, 0, tzinfo=UTC),
     )
     return first
 

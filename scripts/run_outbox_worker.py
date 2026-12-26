@@ -20,9 +20,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from config import OUTBOX_INTERVAL_SECONDS  # noqa: E402
-from database import init_db  # noqa: E402
-from services.outbox_worker import run_once  # noqa: E402
+from config import OUTBOX_INTERVAL_SECONDS
+from database import init_db
+from services.outbox_worker import run_once
 
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"), format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("outbox")
@@ -37,7 +37,7 @@ def main() -> int:
         try:
             counts = run_once()
             log.info("pass complete: %s", counts)
-        except Exception:  # noqa: BLE001 - keep the loop alive; the error is logged with its traceback
+        except Exception:
             log.exception("pass failed")
         if args.once:
             return 0

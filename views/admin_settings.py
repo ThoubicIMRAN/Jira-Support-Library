@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from typing import Callable
+from collections.abc import Callable
 
 import streamlit as st
 
@@ -81,8 +81,9 @@ _META: dict[str, tuple[str, str, str]] = {
 
 
 def _section_head(label: str) -> None:
-    from components.icons import svg
     from html import escape
+
+    from components.icons import svg
 
     icon, _mat, desc = _META.get(label, ("layers", "", ""))
     st.markdown(
@@ -111,7 +112,7 @@ def render(user) -> None:
     _section_head(selected)
     try:
         visible[selected][1](user)
-    except Exception:  # noqa: BLE001
+    except Exception:
         logger.exception("Admin section %s failed", selected)
         st.error(f"This admin section failed to load ({selected}).")
         st.caption(f"Reference: {st.session_state.get('correlation_id', 'n/a')}")

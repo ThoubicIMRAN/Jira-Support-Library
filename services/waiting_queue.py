@@ -9,13 +9,14 @@ from __future__ import annotations
 
 import json
 import logging
-from datetime import date, datetime, timedelta, timezone
-from typing import Any, Iterable
+from collections.abc import Iterable
+from datetime import UTC, date, datetime, timedelta
+from typing import Any
 
 from sqlalchemy import DateTime, Integer, String, Text, select
 from sqlalchemy.orm import Mapped, mapped_column
 
-from database import Base, SessionLocal, utcnow, ensure_tables
+from database import Base, SessionLocal, ensure_tables, utcnow
 from services.audit_service import record as audit
 
 logger = logging.getLogger(__name__)
@@ -77,7 +78,7 @@ def _holidays(project_key: str) -> list[date]:
 
     try:
         return holiday_dates(project_key or "")
-    except Exception:  # noqa: BLE001
+    except Exception:
         logger.warning("holiday calendar unavailable", exc_info=True)
         return []
 
@@ -182,7 +183,7 @@ def set_waiting(
         row.project_key = (project_key or "").upper()[:40]
         row.requested_json = json.dumps(items, ensure_ascii=False)
         row.checked_json = json.dumps([i for i in items if i in json.loads(row.checked_json or "[]")])
-        row.waiting_since = datetime.now(timezone.utc)
+        row.waiting_since = datetime.now(UTC)
         row.nudge_count = 0
         row.next_nudge_on = add_business_days(
             today, NUDGE_BUSINESS_DAYS, holidays=_holidays(project_key)
@@ -301,4 +302,4 @@ def _parse(raw: str | None) -> datetime | None:
         dt = datetime.fromisoformat(text)
     except ValueError:
         return None
-    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+    return dt if dt.tzinfo else dt.replace(tzinfo=UTC)

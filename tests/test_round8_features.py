@@ -4,7 +4,7 @@ repeat-contact search, the resolution-note gate, and the L / P shortcuts."""
 from __future__ import annotations
 
 import uuid
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import pytest
@@ -38,7 +38,7 @@ def _user() -> User:
 
 # ------------------------------------------------------------ business hours
 def test_window_is_open_on_weekdays_between_the_hours_only():
-    utc = timezone.utc
+    utc = UTC
     assert rw.in_window(
         datetime(2026, 12, 24, 10, 0, tzinfo=utc), "UTC", 9, 17
     )  # Thursday 10:00
@@ -53,14 +53,14 @@ def test_window_is_open_on_weekdays_between_the_hours_only():
 
 def test_window_respects_the_configured_zone():
     # 10:00 UTC is 10:00 in London in December (GMT) and 05:00 in New York (EST)
-    now = datetime(2026, 12, 24, 10, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 12, 24, 10, 0, tzinfo=UTC)
     assert rw.in_window(now, "Europe/London", 9, 17)
     assert not rw.in_window(now, "America/New_York", 9, 17)
 
 
 def test_next_window_skips_the_weekend():
     friday_evening = datetime(
-        2026, 12, 25, 18, 0, tzinfo=timezone.utc
+        2026, 12, 25, 18, 0, tzinfo=UTC
     )  # Christmas Day, a Friday
     opens = rw.next_window_start(friday_evening, "UTC", 9, 17)
     assert opens.weekday() == 0 and opens.hour == 9  # Monday 09:00
@@ -68,15 +68,17 @@ def test_next_window_skips_the_weekend():
 
 def test_unknown_zone_falls_back_to_utc():
     assert rw.in_window(
-        datetime(2026, 12, 24, 10, 0, tzinfo=timezone.utc), "Not/AZone", 9, 17
+        datetime(2026, 12, 24, 10, 0, tzinfo=UTC), "Not/AZone", 9, 17
     )
 
 
 # ---------------------------------------------------------------- check-ins
 def test_checkin_is_three_business_days_and_skips_holidays():
     u = _user()
-    due = followups.schedule_checkin(u.id, "SIT-900", today=date(2026, 12, 24))  # Thu
-    assert due == date(2026, 12, 29)  # Thu + 3 business days = Tue
+    assert (
+        followups.schedule_checkin(u.id, "SIT-900", today=date(2026, 12, 24))
+        == date(2026, 12, 29)
+    )  # Thu + 3 business days = Tue
     due2 = followups.schedule_checkin(
         u.id, "SIT-901", today=date(2026, 12, 24), holidays=[date(2026, 12, 28)]
     )
@@ -95,7 +97,7 @@ def test_due_checkins_show_only_what_is_due_and_flag_overdue():
 
 def test_completing_a_checkin_removes_it_and_is_private():
     a, b = _user(), _user()
-    due = followups.schedule_checkin(a.id, "SIT-904", today=date(2026, 12, 1))
+    followups.schedule_checkin(a.id, "SIT-904", today=date(2026, 12, 1))
     item = followups.due_checkins(a.id, date(2026, 12, 25))[0]
     followups.complete_checkin(b.id, item["id"])  # another user cannot complete it
     assert followups.due_checkins(a.id, date(2026, 12, 25))

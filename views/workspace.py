@@ -12,8 +12,9 @@ from __future__ import annotations
 
 import json
 import logging
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
-from typing import Any, Iterable, Sequence
+from typing import Any
 
 import streamlit as st
 
@@ -168,7 +169,7 @@ def _response_tile(
         ):
             try:
                 toggle_favorite(user.id, row.id)
-            except Exception:  # noqa: BLE001
+            except Exception:
                 logger.exception(
                     "Favorite toggle failed for user %s response %s", user.id, row.id
                 )
@@ -308,7 +309,7 @@ def _render_search_tab(user, favorites: set[int]) -> None:
         except ValueError:
             logger.exception("Saved search validation failed for user %s", user.id)
             st.error("Please enter a valid saved search name and try again.")
-        except Exception:  # noqa: BLE001
+        except Exception:
             logger.exception("Saved search creation failed for user %s", user.id)
             st.error("Could not save search. Please try again.")
         else:
@@ -328,7 +329,7 @@ def _render_search_tab(user, favorites: set[int]) -> None:
             results = global_search(
                 term, project_id, category_id, tag, limit, viewer=user
             )
-        except Exception:  # noqa: BLE001
+        except Exception:
             logger.exception("Workspace search failed for user %s", user.id)
             st.error("Search failed. Please try again.")
             return
@@ -347,7 +348,7 @@ def _render_search_tab(user, favorites: set[int]) -> None:
 def _render_favorites_tab(user, favorites: set[int]) -> None:
     try:
         rows = response_records(user.id, "favorites", MAX_FAVORITES_EXPORT)
-    except Exception:  # noqa: BLE001
+    except Exception:
         logger.exception("Could not load favorites for user %s", user.id)
         st.error("Could not load favorites. Please try again.")
         return
@@ -386,7 +387,7 @@ def _render_favorites_tab(user, favorites: set[int]) -> None:
 def _render_recent_tab(user, favorites: set[int]) -> None:
     try:
         rows = response_records(user.id, "recent", RECENT_LIMIT_DEFAULT)
-    except Exception:  # noqa: BLE001
+    except Exception:
         logger.exception("Could not load recent items for user %s", user.id)
         st.error("Could not load recent items. Please try again.")
         return
@@ -405,7 +406,7 @@ def _render_recent_tab(user, favorites: set[int]) -> None:
 def _render_saved_tab(user) -> None:
     try:
         rows = saved_searches(user.id)
-    except Exception:  # noqa: BLE001
+    except Exception:
         logger.exception("Could not load saved searches for user %s", user.id)
         st.error("Could not load saved searches. Please try again.")
         return
@@ -428,7 +429,7 @@ def _render_saved_tab(user) -> None:
             ):
                 try:
                     delete_saved_search(user.id, item.id)
-                except Exception:  # noqa: BLE001
+                except Exception:
                     logger.exception(
                         "Delete saved search failed for user %s search %s",
                         user.id,

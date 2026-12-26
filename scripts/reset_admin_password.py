@@ -14,10 +14,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from sqlalchemy import select  # noqa: E402
+from sqlalchemy import select
 
-from auth import hash_password  # noqa: E402
-from database import SessionLocal, User, init_db  # noqa: E402
+from auth import hash_password
+from database import SessionLocal, User, init_db
 
 
 def main() -> None:

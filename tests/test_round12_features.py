@@ -46,8 +46,9 @@ def test_logo_must_match_its_declared_type_and_size():
 
 
 def test_valid_logo_is_stored_and_served_as_a_data_uri():
-    from database import SessionLocal, User
     from sqlalchemy import select
+
+    from database import SessionLocal, User
 
     with SessionLocal() as db:
         uid = db.scalar(select(User.id).where(User.username == "admin")) or 1

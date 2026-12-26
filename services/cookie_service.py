@@ -27,7 +27,6 @@ from __future__ import annotations
 
 import logging
 import os
-from typing import Optional
 
 import streamlit as st
 import streamlit.components.v1 as components
@@ -76,7 +75,7 @@ def _cookie_path() -> str:
     return "/"
 
 
-def _read_native_cookie() -> Optional[str]:
+def _read_native_cookie() -> str | None:
     try:
         cookies = st.context.cookies
         if hasattr(cookies, "to_dict"):
@@ -95,7 +94,7 @@ def _read_native_cookie() -> Optional[str]:
     return None
 
 
-def get_session_cookie() -> Optional[str]:
+def get_session_cookie() -> str | None:
     """Restore session token after a full browser reload."""
     # 1) Native cookies from the HTTP/WebSocket upgrade request (production path)
     token = _read_native_cookie()

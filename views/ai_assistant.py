@@ -249,42 +249,39 @@ def render(user):
         src = st.text_area("Text", height=180, key="tool_src")
         c1, c2, c3 = st.columns(3)
         lang = c1.selectbox("Translate to", LANGS)
-        if c1.button("Translate", width="stretch"):
-            if src.strip():
-                with st.spinner("Translating…"):
-                    try:
-                        st.code(
-                            ai_service.translate(src.strip(), lang),
-                            language=None,
-                            wrap_lines=True,
-                        )
-                    except Exception:
-                        logger.exception("AI text tool failed")
-                        st.error("The AI request failed. Please try again.")
-        if c2.button("Fix grammar", width="stretch"):
-            if src.strip():
-                with st.spinner("Correcting…"):
-                    try:
-                        st.code(
-                            ai_service.correct_grammar(src.strip()),
-                            language=None,
-                            wrap_lines=True,
-                        )
-                    except Exception:
-                        logger.exception("AI text tool failed")
-                        st.error("The AI request failed. Please try again.")
-        if c3.button("Summarize", width="stretch"):
-            if src.strip():
-                with st.spinner("Summarizing…"):
-                    try:
-                        st.code(
-                            ai_service.summarize(src.strip()),
-                            language=None,
-                            wrap_lines=True,
-                        )
-                    except Exception:
-                        logger.exception("AI text tool failed")
-                        st.error("The AI request failed. Please try again.")
+        if c1.button("Translate", width="stretch") and src.strip():
+            with st.spinner("Translating…"):
+                try:
+                    st.code(
+                        ai_service.translate(src.strip(), lang),
+                        language=None,
+                        wrap_lines=True,
+                    )
+                except Exception:
+                    logger.exception("AI text tool failed")
+                    st.error("The AI request failed. Please try again.")
+        if c2.button("Fix grammar", width="stretch") and src.strip():
+            with st.spinner("Correcting…"):
+                try:
+                    st.code(
+                        ai_service.correct_grammar(src.strip()),
+                        language=None,
+                        wrap_lines=True,
+                    )
+                except Exception:
+                    logger.exception("AI text tool failed")
+                    st.error("The AI request failed. Please try again.")
+        if c3.button("Summarize", width="stretch") and src.strip():
+            with st.spinner("Summarizing…"):
+                try:
+                    st.code(
+                        ai_service.summarize(src.strip()),
+                        language=None,
+                        wrap_lines=True,
+                    )
+                except Exception:
+                    logger.exception("AI text tool failed")
+                    st.error("The AI request failed. Please try again.")
 
     # ── Approvals (manager / admin) ─────────────────────────────
     if allowed(user.role, "approve_content"):

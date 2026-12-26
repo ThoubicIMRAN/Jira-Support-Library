@@ -13,8 +13,9 @@ from __future__ import annotations
 
 import logging
 import re
+from collections.abc import Sequence
 from datetime import datetime
-from typing import Any, Sequence
+from typing import Any
 
 import streamlit as st
 
@@ -122,7 +123,7 @@ def _render_preferences(user, state: dict[str, Any]) -> None:
 
         try:
             save_notification_settings(user.id, new_enabled, updated_enabled)
-        except Exception:  # noqa: BLE001
+        except Exception:
             logger.exception(
                 "Notification preferences save failed for user %s", user.id
             )
@@ -255,7 +256,7 @@ def render(user) -> None:
 
     try:
         state = get_state(user.id)
-    except Exception:  # noqa: BLE001
+    except Exception:
         logger.exception("Could not load notification settings for user %s", user.id)
         st.error("Could not load notification settings. Please try again.")
         state = {}
@@ -264,7 +265,7 @@ def render(user) -> None:
 
     try:
         items = list(notification_items(user.id))
-    except Exception:  # noqa: BLE001
+    except Exception:
         logger.exception("Could not load notifications for user %s", user.id)
         st.error("Could not load notifications. Please try again.")
         return
@@ -274,7 +275,7 @@ def render(user) -> None:
     if st.session_state.pop(SESSION_MARK_ALL, False):
         try:
             mark_all_read(user.id)
-        except Exception:  # noqa: BLE001
+        except Exception:
             logger.exception(
                 "Could not mark all notifications as read for user %s", user.id
             )

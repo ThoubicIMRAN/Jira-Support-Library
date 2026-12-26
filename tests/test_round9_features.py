@@ -4,18 +4,20 @@ the admin settings layout and the sidebar markers. Jira and the clock are stubbe
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
 
 import config
 from database import init_db
-from services import outbox as ob, outbox_worker as ow, reminder_window as rw
+from services import outbox as ob
+from services import outbox_worker as ow
+from services import reminder_window as rw
 from services import waiting_queue as wq
 
 ROOT = Path(__file__).resolve().parents[1]
-NOW = datetime(2026, 12, 24, 10, 0, tzinfo=timezone.utc)
+NOW = datetime(2026, 12, 24, 10, 0, tzinfo=UTC)
 
 
 @pytest.fixture(autouse=True)

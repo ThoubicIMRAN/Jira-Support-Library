@@ -5,14 +5,15 @@ from __future__ import annotations
 
 import re
 import uuid
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import pytest
 
 from components.icons import NAMES, icon_name_for, svg
 from database import SessionLocal, User, init_db
-from services import csat, project_calendar, ticket_resolutions, waiting_queue as wq
+from services import csat, project_calendar, ticket_resolutions
+from services import waiting_queue as wq
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -116,7 +117,7 @@ def test_summary_counts_reasons_and_respects_the_window():
     assert out["count"] == 2
     assert out["reasons"]["slow"] == 1
     assert out["average"] == 2.5
-    later = datetime.now(timezone.utc) + timedelta(days=60)
+    later = datetime.now(UTC) + timedelta(days=60)
     assert csat.summary(key, now=later)["count"] == 0
 
 

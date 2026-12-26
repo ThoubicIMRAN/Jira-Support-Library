@@ -19,9 +19,9 @@ os.environ.update(
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-import pytest  # noqa: E402
+import pytest
 
-from database import init_db  # noqa: E402
+from database import init_db
 
 PASSWORD = os.environ["TEST_PASSWORD"]
 ADMIN_PASSWORD = os.environ["BOOTSTRAP_ADMIN_PASSWORD"]

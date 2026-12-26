@@ -8,8 +8,8 @@ steps that failed (no second comment, no double time log, no second status chang
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
-from typing import Callable, Iterable
 
 from services import jira_service
 from services.jira_client import JiraError
@@ -48,7 +48,7 @@ def _step(
         return
     try:
         detail = fn()
-    except Exception as exc:  # noqa: BLE001 - reported per step, never aborts the other steps
+    except Exception as exc:
         logger.warning(
             "Jira step %s failed: %s", name, type(exc).__name__, exc_info=True
         )
@@ -70,8 +70,7 @@ def _record_resolver_if_done(user_id: int, issue_key: str) -> None:
         _name, category = jira_service.issue_status(user_id, issue_key)
         if category == "done":
             ticket_resolutions.record_resolution(user_id, issue_key)
-            from services import outbox
-            from services import project_calendar
+            from services import outbox, project_calendar
 
             project = issue_key.split("-", 1)[0]
             holidays = project_calendar.holiday_dates(project)

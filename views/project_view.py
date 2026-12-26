@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import json
 import logging
-from typing import Sequence
+from collections.abc import Sequence
 
 import streamlit as st
 from sqlalchemy import select
@@ -182,7 +182,7 @@ def add_response_dialog(user_id: int, role: str, project_id: int) -> None:
                 )
                 flash("Response added.")
                 st.rerun()
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             if not isinstance(exc, ContentError):
                 logger.exception("Add response failed")
             _save_error(exc)
@@ -225,7 +225,7 @@ def edit_response_dialog(user_id: int, role: str, project_id: int, row) -> None:
                 preview,
                 ensure_signature_placeholders(body or ""),
             )
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             if not isinstance(exc, ContentError):
                 logger.exception("Update response failed")
             _save_error(exc)
@@ -245,7 +245,7 @@ def delete_response_dialog(
     if right.button("Delete", type="primary", width="stretch"):
         try:
             delete_response(user_id, role, response_id)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             if not isinstance(exc, ContentError):
                 logger.exception("Delete response failed")
             _save_error(exc)
@@ -264,7 +264,7 @@ def _fmt_date(value) -> str:
 def _toggle_favorite(user_id: int, response_id: str) -> None:
     try:
         toggle_favorite(user_id, response_id)
-    except Exception:  # noqa: BLE001
+    except Exception:
         logger.exception("Favorite toggle failed")
         st.error("Could not update the favorite.")
     else:
@@ -334,7 +334,7 @@ def _render_response_card(
             ):
                 try:
                     duplicate_response(row.id, user.id, user.role)
-                except Exception:  # noqa: BLE001
+                except Exception:
                     logger.exception("Duplicate failed")
                     st.error("Could not duplicate the response.")
                 else:
@@ -374,12 +374,11 @@ def _render_categories(
     columns_n = card_columns()
     visible = 0
     for category in categories:
-        if category_filter:
-            if (
-                category.id != category_filter
-                and getattr(category, "parent_id", None) != category_filter
-            ):
-                continue
+        if category_filter and (
+            category.id != category_filter
+            and getattr(category, "parent_id", None) != category_filter
+        ):
+            continue
         rows = _filter_rows(category, term)
         if not rows:
             continue
@@ -420,7 +419,7 @@ def render_import_panel(user, project: Project) -> None:
             )
         except json.JSONDecodeError:
             st.error("That file is not valid JSON.")
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             if not isinstance(exc, ContentError):
                 logger.exception("Import failed")
             st.error(

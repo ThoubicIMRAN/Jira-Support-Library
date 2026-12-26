@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 STALE_DAYS_DEFAULT = 90
 
@@ -11,8 +11,8 @@ def is_stale(updated_at, *, days: int = STALE_DAYS_DEFAULT) -> bool:
     if not updated_at:
         return True
     if getattr(updated_at, "tzinfo", None) is None:
-        updated_at = updated_at.replace(tzinfo=timezone.utc)
-    age = datetime.now(timezone.utc) - updated_at
+        updated_at = updated_at.replace(tzinfo=UTC)
+    age = datetime.now(UTC) - updated_at
     return age.days >= days
 
 

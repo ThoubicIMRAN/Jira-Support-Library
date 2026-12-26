@@ -8,8 +8,8 @@ import streamlit as st
 
 from components.cards import page_header
 from services import comms_service
-from utils.errors import safe_message
 from utils import panel_state as ps
+from utils.errors import safe_message
 
 logger = logging.getLogger(__name__)
 
@@ -186,8 +186,6 @@ def render(user) -> None:
     if is_admin:
         tabs.append("Admin Tools")
 
-    from views.side_panel import SUPPORT_VIEWS  # noqa: F401
-
     _sv = ps.current("support", tabs, tabs[0])
 
     if _sv == "Announcements":
@@ -196,6 +194,5 @@ def render(user) -> None:
     if _sv == "Submit Feedback":
         _render_feedback_form(user)
 
-    if is_admin:
-        if _sv == "Admin Tools":
-            _render_admin_tools(user, role)
+    if is_admin and _sv == "Admin Tools":
+        _render_admin_tools(user, role)

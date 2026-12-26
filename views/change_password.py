@@ -62,7 +62,7 @@ def render(user):
             row.must_change_password = False
             db.commit()
 
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         logger.exception("Failed to update mandatory password for user %s", user.id)
         st.error(f"Could not save password: {safe_message(exc)}")
         return

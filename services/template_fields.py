@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import html as html_lib
 import re
-from typing import Mapping
+from collections.abc import Mapping
 
 _BRACKET_RE = re.compile(r"\[([^\]\n]+)\]")
 _WIKI_MENTION_RE = re.compile(r"^~")

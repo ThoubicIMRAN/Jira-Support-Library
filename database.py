@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from sqlalchemy import (
     Boolean,
@@ -25,7 +25,7 @@ from config import DATABASE_URL
 
 
 def utcnow():
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 class Base(DeclarativeBase):
@@ -205,7 +205,7 @@ def ensure_tables(*models) -> None:
         try:
             table.create(bind=engine, checkfirst=True)
             _TABLES_READY.add(table.name)
-        except Exception:  # noqa: BLE001 - logged; the caller keeps working without the table
+        except Exception:
             import logging
 
             logging.getLogger(__name__).exception("Could not create table %s", table.name)

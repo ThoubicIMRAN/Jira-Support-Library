@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select, update
 
@@ -12,7 +12,7 @@ from utils.timeutil import as_utc
 
 
 def utcnow():
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def request_password_reset(email):
@@ -334,7 +334,7 @@ def delete_user(
                     .select_from(User)
                     .where(
                         User.role == "superadmin",
-                        User.is_active == True,  # noqa: E712
+                        User.is_active == True,
                     )
                 )
                 or 0
@@ -496,7 +496,7 @@ def admin_update_user(
                         .select_from(User)
                         .where(
                             User.role == "superadmin",
-                            User.is_active == True,  # noqa: E712
+                            User.is_active == True,
                         )
                     )
                     or 0

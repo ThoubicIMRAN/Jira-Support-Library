@@ -1,5 +1,5 @@
 import secrets
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import msal
 import requests
@@ -195,7 +195,7 @@ def complete_sign_in(
     link_user_id=None,
     provisioned_role="user",
 ):
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     with SessionLocal() as db:
         identity = db.scalar(
             select(UserAuthIdentity).where(

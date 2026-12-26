@@ -98,7 +98,7 @@ def _move(db, rows, entity_id, direction):
 def move_project(project_id, direction, user_id, role="superadmin"):
     _require(role, "manage_content")
     with SessionLocal() as db:
-        rows = normalize_orders(db, Project, Project.is_deleted == False)  # noqa: E712
+        rows = normalize_orders(db, Project, Project.is_deleted == False)
         if not _move(db, rows, project_id, direction):
             db.rollback()
             return False

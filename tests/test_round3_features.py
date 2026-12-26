@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 
 import pytest
 
@@ -43,7 +43,7 @@ def _row(**kw):
         "customer_replied_at": None,
         "nudge_count": 0,
         "next_nudge_on": None,
-        "waiting_since": datetime(2026, 12, 20, tzinfo=timezone.utc),
+        "waiting_since": datetime(2026, 12, 20, tzinfo=UTC),
     }
     base.update(kw)
     return base
@@ -60,7 +60,7 @@ def test_nudge_cap_moves_ticket_to_propose_close():
 def test_reminder_due_and_aged_buckets():
     assert wq.bucket_for(_row(next_nudge_on="2026-12-24"), date(2026, 12, 24)) == "reminder_due"
     assert wq.bucket_for(_row(), date(2026, 12, 24)) == "aged"  # 4 days waiting
-    assert wq.bucket_for(_row(waiting_since=datetime(2026, 12, 23, tzinfo=timezone.utc)), date(2026, 12, 24)) == "waiting"
+    assert wq.bucket_for(_row(waiting_since=datetime(2026, 12, 23, tzinfo=UTC)), date(2026, 12, 24)) == "waiting"
 
 
 def test_bucketize_keeps_every_row_once():

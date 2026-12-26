@@ -1,6 +1,7 @@
 import os
 import subprocess
 import sys
+from datetime import UTC
 from pathlib import Path
 
 from conftest import PASSWORD
@@ -103,7 +104,7 @@ def test_remember_me_session_lives_longer_and_both_validate():
 
 
 def test_remember_me_idle_timeout_applies_only_to_remembered_sessions(monkeypatch):
-    from datetime import datetime, timedelta, timezone
+    from datetime import datetime, timedelta
 
     from sqlalchemy import select
 
@@ -116,12 +117,12 @@ def test_remember_me_idle_timeout_applies_only_to_remembered_sessions(monkeypatc
     remembered = session_service.create_session(uid, remember=True)
     with SessionLocal() as db:
         row = db.scalar(select(AppSession).where(AppSession.token_hash == token_hash(remembered)))
-        row.last_seen_at = datetime.now(timezone.utc) - timedelta(minutes=30)
+        row.last_seen_at = datetime.now(UTC) - timedelta(minutes=30)
         db.commit()
     def make_idle():  # a valid check "touches" the session, so age it again before each check
         with SessionLocal() as db:
             row = db.scalar(select(AppSession).where(AppSession.token_hash == token_hash(remembered)))
-            row.last_seen_at = datetime.now(timezone.utc) - timedelta(minutes=30)
+            row.last_seen_at = datetime.now(UTC) - timedelta(minutes=30)
             db.commit()
 
     monkeypatch.setattr(session_service, "REMEMBER_ME_IDLE_TIMEOUT_MINUTES", 0)

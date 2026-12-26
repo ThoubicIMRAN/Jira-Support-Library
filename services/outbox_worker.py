@@ -14,8 +14,8 @@ Run exactly one worker process (scripts/run_outbox_worker.py).
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timedelta, timezone
-from typing import Callable
+from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
 
 from config import (
     OUTBOX_MAX_ATTEMPTS,
@@ -45,7 +45,8 @@ def _default_send(item: dict) -> None:
 
 def _default_responded(item: dict) -> bool:
     """True when the customer has answered the first request, or a score is already recorded."""
-    from services import csat, waiting_queue as wq
+    from services import csat
+    from services import waiting_queue as wq
     from services.jira_service import list_comments, my_account_id
 
     if csat.has_score(item["ticket_key"]):
@@ -72,7 +73,7 @@ def run_once(
     paused: Callable[[dict], bool] | None = None,
 ) -> dict[str, int]:
     """Process every due message once. Returns counts for logging and tests."""
-    now = now or datetime.now(timezone.utc)
+    now = now or datetime.now(UTC)
     send = send or _default_send
     responded = responded or _default_responded
     paused = paused or _default_paused
@@ -96,7 +97,7 @@ def run_once(
                 counts["skipped"] += 1
                 continue
             send(item)
-        except Exception as exc:  # noqa: BLE001 - recorded on the row, never crashes the loop
+        except Exception as exc:
             logger.warning("outbox %s failed", item["id"], exc_info=True)
             attempts = item["attempts"] + 1
             message = f"{type(exc).__name__}: {exc}"

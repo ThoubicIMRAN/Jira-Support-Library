@@ -6,13 +6,13 @@ resolved it. Free text is not stored.
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import DateTime, Integer, String, select
 from sqlalchemy.orm import Mapped, mapped_column
 
-from database import Base, SessionLocal, utcnow, ensure_tables
+from database import Base, SessionLocal, ensure_tables, utcnow
 from services.audit_service import record as audit
 from utils.errors import log_ignored
 
@@ -82,7 +82,7 @@ def record_csat(user_id: int, ticket_key: str, project_key: str, score: int, rea
 def summary(project_key: str | None = None, *, days: int = 30, now: datetime | None = None) -> dict[str, Any]:
     """Average score, count, and low-score reasons for the last ``days`` days."""
     _ensure_table()
-    now = now or datetime.now(timezone.utc)
+    now = now or datetime.now(UTC)
     since = now - timedelta(days=days)
     with SessionLocal() as db:
         stmt = select(CsatScore)
@@ -99,7 +99,7 @@ def summary(project_key: str | None = None, *, days: int = 30, now: datetime | N
 
 
 def _aware(dt: datetime) -> datetime:
-    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+    return dt if dt.tzinfo else dt.replace(tzinfo=UTC)
 
 
 def pending_for(user_id: int) -> list[str]:

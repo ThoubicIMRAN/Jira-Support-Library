@@ -13,7 +13,7 @@ Permissions (see auth.PERMISSIONS):
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import DateTime, ForeignKey, Integer, String, Text, select
@@ -55,7 +55,7 @@ class ResolutionNote(Base):
         Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+        DateTime(timezone=True), default=lambda: datetime.now(UTC)
     )
     updated_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
@@ -193,7 +193,7 @@ def update_note(
         _check_project(user_id, role, row.project_id)
         row.title, row.notes, row.confluence_url = title, body, url
         row.updated_by = user_id
-        row.updated_at = datetime.now(timezone.utc)
+        row.updated_at = datetime.now(UTC)
         audit(db, user_id, "update", "resolution_note", row.id, title)
         db.commit()
 

@@ -126,7 +126,7 @@ def ensure_signature_placeholders(text: str, *, enforce_signature: bool = True) 
             kept = []
             for ln in lines:
                 # Keep lines that look like URLs or placeholders
-                if ln.startswith("@") or re.match(r"^https?://", ln, re.I):
+                if ln.startswith("@") or re.match(r"^https?://", ln, re.IGNORECASE):
                     kept.append(ln)
                 # Drop plain personal name/designation lines
                 else:
@@ -150,9 +150,7 @@ def ensure_signature_placeholders(text: str, *, enforce_signature: bool = True) 
         lines = [ln.strip() for ln in rest.splitlines() if ln.strip()]
         kept = []
         for ln in lines:
-            if ln.upper() in ("@NAME", "@DESIGNATION", "@ROLE") or ln.startswith("@"):
-                kept.append(ln)
-            elif re.match(r"^https?://", ln, re.I):
+            if ln.upper() in ("@NAME", "@DESIGNATION", "@ROLE") or ln.startswith("@") or re.match(r"^https?://", ln, re.IGNORECASE):
                 kept.append(ln)
             else:
                 # skip hardcoded agent lines

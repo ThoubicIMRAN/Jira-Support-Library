@@ -79,7 +79,7 @@ def _use(monkeypatch, client):
 
 
 def _run(uid, done, **kw):
-    base = dict(comment="Hello", internal=False, idempotency_key="k1", done=done)
+    base = {"comment": "Hello", "internal": False, "idempotency_key": "k1", "done": done}
     base.update(kw)
     return flow.run_post_steps(uid, "PROJ-1", **base)
 
@@ -505,16 +505,16 @@ def test_transition_failure_after_worklog_does_not_repeat_worklog(monkeypatch):
 def test_execution_fingerprint_changes_when_action_payload_changes():
     from services.jira_dialog_safety import execution_fingerprint
 
-    base = dict(
-        issue_key="PROJ-1",
-        comment="Hello",
-        include_comment=True,
-        internal=False,
-        watchers=[],
-        file_fingerprints=[],
-        time_raw="15m",
-        chain=[],
-    )
+    base = {
+        "issue_key": "PROJ-1",
+        "comment": "Hello",
+        "include_comment": True,
+        "internal": False,
+        "watchers": [],
+        "file_fingerprints": [],
+        "time_raw": "15m",
+        "chain": [],
+    }
     first = execution_fingerprint(**base)
     changed = dict(base, time_raw="30m")
     assert execution_fingerprint(**changed) != first
@@ -677,7 +677,7 @@ class StatusWorkflowClient:
         return [{"id": tid, "name": n, "to": {"name": to}} for tid, (n, to) in self.GRAPH[self.status].items()]
 
     def do_transition(self, key, tid):
-        name, to = self.GRAPH[self.status][tid]
+        _name, to = self.GRAPH[self.status][tid]
         self.applied.append(to)
         self.status = to
 

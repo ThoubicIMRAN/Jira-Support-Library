@@ -13,11 +13,11 @@ from services.preference_service import (
     reset_preferences,
     save_preferences,
 )
+from utils import panel_state as ps
 from views.jira_settings import render_jira_settings
 from views.profile import render_linked_identities, render_profile_form
-from utils import panel_state as ps
 
-__all__ = ["render", "APP_NAME", "APP_VERSION", "APP_BUILD_LABEL"]
+__all__ = ["APP_BUILD_LABEL", "APP_NAME", "APP_VERSION", "render"]
 
 _THEMES = ("system", "light", "dark")
 _DENSITIES = ("compact", "comfortable", "spacious")

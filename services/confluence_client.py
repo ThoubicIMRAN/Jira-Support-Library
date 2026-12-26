@@ -14,9 +14,9 @@ from config import JIRA_REQUEST_TIMEOUT
 
 logger = logging.getLogger(__name__)
 
-SPACE_PAGES_RE = re.compile(r"/spaces/[^/]+/pages/(\d+)", re.I)
-PAGE_ID_RE = re.compile(r"/pages/(\d+)", re.I)
-VIEWPAGE_RE = re.compile(r"[?&]pageId=(\d+)", re.I)
+SPACE_PAGES_RE = re.compile(r"/spaces/[^/]+/pages/(\d+)", re.IGNORECASE)
+PAGE_ID_RE = re.compile(r"/pages/(\d+)", re.IGNORECASE)
+VIEWPAGE_RE = re.compile(r"[?&]pageId=(\d+)", re.IGNORECASE)
 
 
 class ConfluenceError(Exception):
@@ -45,12 +45,12 @@ def derive_base_url(url: str) -> str | None:
 def _is_html(resp: requests.Response) -> bool:
     ctype = (resp.headers.get("Content-Type") or "").lower()
     body = (resp.text or "").lstrip()[:40].lower()
-    return "html" in ctype or body.startswith("<!doctype") or body.startswith("<html")
+    return "html" in ctype or body.startswith(("<!doctype", "<html"))
 
 
 def _safe_json(resp: requests.Response) -> dict[str, Any]:
     text = (resp.text or "").strip()
-    if not text or _is_html(resp) or not (text.startswith("{") or text.startswith("[")):
+    if not text or _is_html(resp) or not (text.startswith(("{", "["))):
         raise ConfluenceError(
             f"HTTP {resp.status_code}: non-JSON response (login page or gateway). "
             "API auth is not accepted for this Confluence site."

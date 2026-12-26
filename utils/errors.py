@@ -31,7 +31,7 @@ def safe_message(
 
 def log_ignored(where: str = "") -> None:
     """Use inside ``except Exception:`` blocks that intentionally continue: records the error."""
-    logger.warning("Ignored error in %s", where or "unknown", exc_info=True)
+    logger.warning("Ignored error in %s", where or "unknown")
 
 
 @dataclass(frozen=True)
