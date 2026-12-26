@@ -72,10 +72,11 @@ def _label(text: str) -> None:
 # Per-page sections
 # --------------------------------------------------------------------------- #
 def _home(user) -> None:
+    from sqlalchemy import select
+
     from database import Project, SessionLocal
     from services.project_access import visible_project_ids
     from services.workspace_service import pinned_project_ids
-    from sqlalchemy import select
 
     _header(None, None, "book")
     ids = visible_project_ids(user.id, user.role)
@@ -98,8 +99,9 @@ def _home(user) -> None:
 
 
 def _project(user) -> None:
-    from database import Category, Project, Response, SessionLocal
     from sqlalchemy import func, select
+
+    from database import Category, Project, Response, SessionLocal
 
     project_id = st.session_state.get("project_id")
     if project_id is None:
