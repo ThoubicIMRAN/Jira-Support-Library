@@ -14,7 +14,13 @@ import streamlit as st
 from auth import allowed
 from components.icons import svg
 from utils import panel_state as ps
-from utils.navigation import PAGE_ADMIN_SETTINGS, PAGE_HOME, PAGE_PROJECT, goto
+from utils.navigation import (
+    PAGE_ADMIN_SETTINGS,
+    PAGE_HOME,
+    PAGE_PROJECT,
+    PAGE_WORKSPACE,
+    goto,
+)
 
 # Views per page. The first entry is the default view.
 DASHBOARD_VIEWS = ("Overview", "My queue", "Unassigned", "Aging", "Waiting on customer")
@@ -25,11 +31,14 @@ SETTINGS_VIEWS = ("Appearance", "Profile", "Integrations")
 ADMIN_VIEWS = ("Content & users", "Security & SMTP", "Audit & logs", "Jira", "Branding")
 
 
-def _view_button(page: str, label: str, icon: str, selected: str, *, count: int | None = None) -> None:
+def _view_button(
+    page: str, label: str, icon: str, selected: str, *, count: int | None = None
+) -> None:
     text = label if count is None else f"{label} ({count})"
     st.button(
         text,
-        key=f"pnl_{page}_" + "".join(ch if ch.isalnum() else "_" for ch in label.lower()),
+        key=f"pnl_{page}_"
+        + "".join(ch if ch.isalnum() else "_" for ch in label.lower()),
         icon=icon,
         width="stretch",
         type="primary" if selected == label else "tertiary",
@@ -65,7 +74,9 @@ def _header(title: str | None, subtitle: str | None, icon: str) -> None:
 
 
 def _label(text: str) -> None:
-    st.markdown(f'<div class="jsl-sb-label">{escape(text)}</div>', unsafe_allow_html=True)
+    st.markdown(
+        f'<div class="jsl-sb-label">{escape(text)}</div>', unsafe_allow_html=True
+    )
 
 
 # --------------------------------------------------------------------------- #
@@ -82,7 +93,11 @@ def _home(user) -> None:
     ids = visible_project_ids(user.id, user.role)
     pinned = set(pinned_project_ids(user.id))
     with SessionLocal() as db:
-        rows = db.scalars(select(Project).where(Project.is_deleted.is_(False)).order_by(Project.sort_order, Project.id)).all()
+        rows = db.scalars(
+            select(Project)
+            .where(Project.is_deleted.is_(False))
+            .order_by(Project.sort_order, Project.id)
+        ).all()
     rows = [p for p in rows if ids is None or p.id in ids]
     rows.sort(key=lambda p: (p.id not in pinned,))
     _label("Libraries")
@@ -113,7 +128,9 @@ def _project(user) -> None:
             _header(None, None, "book")
             return
         categories = db.scalars(
-            select(Category).where(Category.project_id == project_id).order_by(Category.sort_order, Category.id)
+            select(Category)
+            .where(Category.project_id == project_id)
+            .order_by(Category.sort_order, Category.id)
         ).all()
         counts = dict(
             db.execute(
@@ -170,7 +187,11 @@ def _project(user) -> None:
 
     _label("Actions")
     if allowed(user.role, "create") and st.button(
-        "Add response", key="pnl_act_add", icon=":material/add:", width="stretch", type="tertiary"
+        "Add response",
+        key="pnl_act_add",
+        icon=":material/add:",
+        width="stretch",
+        type="tertiary",
     ):
         from views.project_view import add_response_dialog
 
@@ -178,8 +199,16 @@ def _project(user) -> None:
 
     from config import JIRA_BASE_URL, JIRA_ENABLED
 
-    if JIRA_ENABLED and JIRA_BASE_URL and st.button(
-        "Bulk comment", key="pnl_act_bulk", icon=":material/campaign:", width="stretch", type="tertiary"
+    if (
+        JIRA_ENABLED
+        and JIRA_BASE_URL
+        and st.button(
+            "Bulk comment",
+            key="pnl_act_bulk",
+            icon=":material/campaign:",
+            width="stretch",
+            type="tertiary",
+        )
     ):
         from views.bulk_jira import bulk_comment_dialog
 
@@ -204,7 +233,11 @@ def _project(user) -> None:
         with st.expander("Import JSON", icon=":material/upload:"):
             render_import_panel(user, project)
     if allowed(user.role, "edit") and st.button(
-        "Library settings", key="pnl_act_settings", icon=":material/settings:", width="stretch", type="tertiary"
+        "Library settings",
+        key="pnl_act_settings",
+        icon=":material/settings:",
+        width="stretch",
+        type="tertiary",
     ):
         from views.project_calendar_ui import library_settings_dialog
 
@@ -238,7 +271,10 @@ def _dashboard(user) -> None:
     waiting = len(wq.list_waiting(user.id))
     for label in DASHBOARD_VIEWS:
         _view_button(
-            "dashboard", label, icons[label], selected,
+            "dashboard",
+            label,
+            icons[label],
+            selected,
             count=waiting if label == "Waiting on customer" else None,
         )
 
@@ -246,12 +282,18 @@ def _dashboard(user) -> None:
 def _workspace(user) -> None:
     from utils.navigation import WORKSPACE_TAB_FAVORITES, WORKSPACE_TAB_SEARCH
 
-    TAB_LABELS = {WORKSPACE_TAB_SEARCH: "Global search", WORKSPACE_TAB_FAVORITES: "Favorites"}
+    TAB_LABELS = {
+        WORKSPACE_TAB_SEARCH: "Global search",
+        WORKSPACE_TAB_FAVORITES: "Favorites",
+    }
 
     _header(None, None, "star")
     _label("Workspace")
     current = st.session_state.get("workspace_tab_radio", WORKSPACE_TAB_FAVORITES)
-    for key, icon in ((WORKSPACE_TAB_FAVORITES, ":material/star:"), (WORKSPACE_TAB_SEARCH, ":material/search:")):
+    for key, icon in (
+        (WORKSPACE_TAB_FAVORITES, ":material/star:"),
+        (WORKSPACE_TAB_SEARCH, ":material/search:"),
+    ):
         if st.button(
             TAB_LABELS.get(key, key),
             key=f"pnl_ws_{key}",
@@ -265,13 +307,25 @@ def _workspace(user) -> None:
 def _notifications(user) -> None:
     _header(None, None, "bell")
     _label("Notifications")
-    st.button("Unread", key="pnl_notif_unread", icon=":material/mark_email_unread:", width="stretch", type="primary")
+    st.button(
+        "Unread",
+        key="pnl_notif_unread",
+        icon=":material/mark_email_unread:",
+        width="stretch",
+        type="primary",
+    )
 
 
 def _whats_new(user) -> None:
     _header(None, None, "sparkles")
     _label("Release notes")
-    st.button("This release", key="pnl_whatsnew", icon=":material/new_releases:", width="stretch", type="primary")
+    st.button(
+        "This release",
+        key="pnl_whatsnew",
+        icon=":material/new_releases:",
+        width="stretch",
+        type="primary",
+    )
 
 
 def _support(user) -> None:
@@ -281,7 +335,11 @@ def _support(user) -> None:
     if user.role in ("admin", "superadmin"):
         views.append(SUPPORT_ADMIN_VIEW)
     selected = ps.current("support", views, views[0])
-    icons = {"Announcements": ":material/campaign:", "Submit Feedback": ":material/rate_review:", SUPPORT_ADMIN_VIEW: ":material/admin_panel_settings:"}
+    icons = {
+        "Announcements": ":material/campaign:",
+        "Submit Feedback": ":material/rate_review:",
+        SUPPORT_ADMIN_VIEW: ":material/admin_panel_settings:",
+    }
     for label in views:
         _view_button("support", label, icons[label], selected)
 
@@ -290,7 +348,11 @@ def _ai(user) -> None:
     _header(None, None, "bot")
     _label("Assistant")
     selected = ps.current("ai", AI_VIEWS, AI_VIEWS[0])
-    icons = {AI_VIEWS[0]: ":material/auto_awesome:", AI_VIEWS[1]: ":material/edit_note:", AI_VIEWS[2]: ":material/translate:"}
+    icons = {
+        AI_VIEWS[0]: ":material/auto_awesome:",
+        AI_VIEWS[1]: ":material/edit_note:",
+        AI_VIEWS[2]: ":material/translate:",
+    }
     for label in AI_VIEWS:
         _view_button("ai", label, icons[label], selected)
 
@@ -299,7 +361,11 @@ def _settings(user) -> None:
     _header(None, None, "tune")
     _label("Settings")
     selected = ps.current("settings", SETTINGS_VIEWS, SETTINGS_VIEWS[0])
-    icons = {"Appearance": ":material/palette:", "Profile": ":material/person:", "Integrations": ":material/link:"}
+    icons = {
+        "Appearance": ":material/palette:",
+        "Profile": ":material/person:",
+        "Integrations": ":material/link:",
+    }
     for label in SETTINGS_VIEWS:
         _view_button("settings", label, icons[label], selected)
 
@@ -318,7 +384,13 @@ def _admin_sections(user, *, from_other_page: bool) -> None:
     for label in ADMIN_VIEWS:
         if not from_other_page:
             _view_button("admin_settings", label, icons[label], selected)
-        elif st.button(label, key=f"pnl_admin_jump_{label}", icon=icons[label], width="stretch", type="tertiary"):
+        elif st.button(
+            label,
+            key=f"pnl_admin_jump_{label}",
+            icon=icons[label],
+            width="stretch",
+            type="tertiary",
+        ):
             ps.select("admin_settings", label)
             goto(PAGE_ADMIN_SETTINGS)
 
