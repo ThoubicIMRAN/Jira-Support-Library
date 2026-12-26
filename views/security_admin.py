@@ -11,7 +11,7 @@ from utils.security import encrypt_secret
 
 def render(user, *, embedded: bool = False):
     if not embedded:
-        page_header("🔐 Security & Messaging")
+        page_header(" Security & Messaging")
     smtp_tab, invite_tab, trash_tab = st.tabs(
         ["SMTP configuration", "Invite user", "Project trash"]
     )
@@ -203,7 +203,7 @@ def render_sessions(user):
                     help="The current superadmin session cannot be revoked from this row.",
                 ):
                     revoked = revoke_user_sessions(stat.user_id)
-                    st.toast(f"Revoked {revoked} session(s).", icon="✅")
+                    st.toast(f"Revoked {revoked} session(s).", icon=":material/check_circle:")
                     st.rerun()
 
 

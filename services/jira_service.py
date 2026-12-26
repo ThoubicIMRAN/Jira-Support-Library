@@ -413,6 +413,65 @@ def list_transitions_friendly(
     return out
 
 
+def my_account_id(user_id: int) -> str | None:
+    """The connected user's Jira account id (used to ignore their own comments)."""
+    client = get_client_for_user(user_id)
+    me = client.myself() or {}
+    return me.get("accountId") or me.get("name") or None
+
+
+def issue_status(user_id: int, issue_key: str) -> tuple[str, str]:
+    """Current status name and status-category key ('new', 'indeterminate', 'done')."""
+    if not parse_issue_key(issue_key):
+        raise JiraError("Invalid issue key.")
+    client = get_client_for_user(user_id)
+    data = client.get_issue(issue_key, fields="status") or {}
+    status = ((data.get("fields") or {}).get("status")) or {}
+    category = (status.get("statusCategory") or {}).get("key") or ""
+    return status.get("name") or "", category
+
+
+def issue_reporter(user_id: int, issue_key: str) -> tuple[str, str]:
+    """(accountId, username) of the issue reporter. Either may be empty on Data Center."""
+    if not parse_issue_key(issue_key):
+        raise JiraError("Invalid issue key.")
+    client = get_client_for_user(user_id)
+    data = client.get_issue(issue_key, fields="reporter") or {}
+    rep = ((data.get("fields") or {}).get("reporter")) or {}
+    return rep.get("accountId") or "", rep.get("name") or ""
+
+
+def list_comments(user_id: int, issue_key: str, *, limit: int = 100) -> list[dict[str, Any]]:
+    """Comments on an issue as {author_id, author, created, body, public}. Read-only.
+
+    ``public`` is False for internal notes (Jira Service Management ``jsdPublic`` / restricted
+    visibility) so they never count as customer replies.
+    """
+    from services.adf_text import comment_text
+
+    if not parse_issue_key(issue_key):
+        raise JiraError("Invalid issue key.")
+    client = get_client_for_user(user_id)
+    api = "3" if client.product == "cloud" else "2"
+    data = client.get(
+        f"/rest/api/{api}/issue/{issue_key}/comment",
+        params={"maxResults": int(limit), "orderBy": "created"},
+    ) or {}
+    out: list[dict[str, Any]] = []
+    for c in data.get("comments") or []:
+        author = c.get("author") or {}
+        out.append(
+            {
+                "author_id": author.get("accountId") or author.get("name") or "",
+                "author": author.get("displayName") or author.get("name") or "",
+                "created": c.get("created") or "",
+                "body": comment_text(c.get("body")),
+                "public": bool(c.get("jsdPublic", True)) and not c.get("visibility"),
+            }
+        )
+    return out
+
+
 def transition_issue(
     user_id: int, issue_key: str, transition_id: str, label: str = ""
 ) -> None:

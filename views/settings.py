@@ -15,6 +15,7 @@ from services.preference_service import (
 )
 from views.jira_settings import render_jira_settings
 from views.profile import render_linked_identities, render_profile_form
+from utils import panel_state as ps
 
 __all__ = ["render", "APP_NAME", "APP_VERSION", "APP_BUILD_LABEL"]
 
@@ -169,12 +170,12 @@ def _render_appearance(user) -> None:
 
     if save and not reset:
         st.session_state.user_preferences = save_preferences(user.id, values)
-        st.toast("Personal settings saved.", icon="✅")
+        st.toast("Personal settings saved.", icon=":material/check_circle:")
         st.rerun()
         return
     if reset and not save:
         st.session_state.user_preferences = reset_preferences(user.id)
-        st.toast("Personal settings reset.", icon="↩️")
+        st.toast("Personal settings reset.", icon=":material/undo:")
         st.rerun()
         return
 
@@ -241,18 +242,18 @@ def render(user) -> None:
     page_header(
         "Personal Settings",
         "Appearance, account, and integrations.",
-        icon="🎨",
+        icon=":material/palette:",
     )
 
-    tab_appearance, tab_account, tab_jira = st.tabs(
-        ["🎨 Appearance", "👤 Profile", "🎫 Integrations"]
-    )
+    from views.side_panel import SETTINGS_VIEWS
 
-    with tab_appearance:
+    _sv = ps.current("settings", SETTINGS_VIEWS, SETTINGS_VIEWS[0])
+
+    if _sv == "Appearance":
         _render_appearance(user)
 
-    with tab_account:
+    if _sv == "Profile":
         _render_account(user)
 
-    with tab_jira:
+    if _sv == "Integrations":
         render_jira_settings(user)

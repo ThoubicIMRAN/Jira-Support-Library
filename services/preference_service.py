@@ -279,14 +279,17 @@ def preference_css(
     light = _token_block(LIGHT_TOKENS, high_contrast=hc)
     dark = _token_block(DARK_TOKENS, high_contrast=hc)
 
+    # color-scheme tells the browser's own form controls (date pickers, scrollbars,
+    # native field defaults) which palette to use, so they match the selected theme.
     if prefs["theme"] == "dark":
-        palette = f":root{{{dark}}}"
+        palette = f":root{{{dark}color-scheme:dark;}}"
     elif prefs["theme"] == "system":
         palette = (
-            f":root{{{light}}}@media (prefers-color-scheme: dark){{:root{{{dark}}}}}"
+            f":root{{{light}color-scheme:light;}}"
+            f"@media (prefers-color-scheme: dark){{:root{{{dark}color-scheme:dark;}}}}"
         )
     else:
-        palette = f":root{{{light}}}"
+        palette = f":root{{{light}color-scheme:light;}}"
 
     extras = f"html{{font-size:{prefs['font_scale']}%;}}"
     if prefs["reduce_motion"]:

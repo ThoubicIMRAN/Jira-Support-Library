@@ -1,4 +1,4 @@
-"""Jira status line for the project page (the 🎫 button on each card does the work)."""
+"""Jira status line for the project page (the  button on each card does the work)."""
 
 from __future__ import annotations
 
@@ -14,9 +14,9 @@ def render_jira_panel(user, project) -> None:
     status = jira_service.credential_status(user.id)
     if status.get("connected"):
         st.caption(
-            f"🎫 Jira connected as **{status.get('display_name')}** — use 🎫 on a response to comment, log time or transition."
+            f" Jira connected as **{status.get('display_name')}** — use  on a response to comment, log time or transition."
         )
     else:
         st.caption(
-            "🎫 Jira not connected — connect it under **Personal settings → Jira connection**."
+            " Jira not connected — connect it under **Personal settings → Jira connection**."
         )

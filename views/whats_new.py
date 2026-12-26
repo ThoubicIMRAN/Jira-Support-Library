@@ -31,7 +31,7 @@ def _load_releases() -> list[dict]:
 
 
 def render(user) -> None:
-    page_header("✨ What's New")
+    page_header(" What's New")
     st.caption(f"{APP_NAME} · current version **{APP_VERSION}**")
     st.caption(
         "Release notes are maintained in `docs/releases.json`. Bug fixes: `docs/BUGFIXES.md`."
@@ -42,26 +42,35 @@ def render(user) -> None:
         st.info("No release notes found. Add entries to `docs/releases.json`.")
         return
 
-    for rel in releases:
-        version = rel.get("version") or "?"
-        date = rel.get("date") or ""
-        title = rel.get("title") or ""
-        features = rel.get("features") or rel.get("items") or []
-        fixes = rel.get("fixes") or []
-        security = rel.get("security") or []
-        with st.container(border=True):
-            st.markdown(f"### v{version} · {date}")
-            if title:
-                st.markdown(f"**{title}**")
-            if features:
-                st.markdown("**Features**")
-                for item in features:
-                    st.markdown(f"- {item}")
-            if fixes:
-                st.markdown("**Bug fixes**")
-                for item in fixes:
-                    st.markdown(f"- {item}")
-            if security:
-                st.markdown("**Security**")
-                for item in security:
-                    st.markdown(f"- {item}")
+    latest, earlier = releases[0], releases[1:]
+    st.subheader("Latest release")
+    _render_release(latest)
+    if earlier:
+        with st.expander(f"Earlier releases ({len(earlier)})", expanded=False):
+            for rel in earlier:
+                _render_release(rel)
+
+
+def _render_release(rel: dict) -> None:
+    version = rel.get("version") or "?"
+    date = rel.get("date") or ""
+    title = rel.get("title") or ""
+    features = rel.get("features") or rel.get("items") or []
+    fixes = rel.get("fixes") or []
+    security = rel.get("security") or []
+    with st.container(border=True):
+        st.markdown(f"### v{version} · {date}")
+        if title:
+            st.markdown(f"**{title}**")
+        if features:
+            st.markdown("**Features**")
+            for item in features:
+                st.markdown(f"- {item}")
+        if fixes:
+            st.markdown("**Bug fixes**")
+            for item in fixes:
+                st.markdown(f"- {item}")
+        if security:
+            st.markdown("**Security**")
+            for item in security:
+                st.markdown(f"- {item}")

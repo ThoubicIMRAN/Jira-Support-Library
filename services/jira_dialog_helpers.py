@@ -216,3 +216,24 @@ def first_step_problem(steps: list[str], transitions: list[dict]) -> str:
     offered = ", ".join(sorted({str(t.get("label") or t.get("name")) for t in transitions}))
     return f"The first step \u201c{steps[0]}\u201d is not available from this ticket's current status (available now: {offered})."
 
+
+
+def startable_chains(
+    chains: list[dict], current_status: str | None, transitions: list[dict]
+) -> list[dict]:
+    """Keep only the saved chains that can run from this ticket right now.
+
+    A chain is offered when it still has work left after the ticket's current status
+    (``preset_chain``) and its next step is an available transition (``first_step_problem``).
+    If Jira could not be read (``transitions`` is empty) every chain with work left is kept,
+    matching ``first_step_problem``'s behaviour.
+    """
+    out: list[dict] = []
+    for chain in chains or []:
+        remaining = preset_chain(chain.get("steps") or [], current_status)
+        if not remaining:
+            continue  # the ticket is already at the end of this chain
+        names = [label for _id, label in remaining]
+        if not first_step_problem(names, transitions or []):
+            out.append(chain)
+    return out

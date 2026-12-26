@@ -8,6 +8,7 @@ from components.cards import page_header
 from database import Category, Project, SessionLocal
 from services import ai_service
 from services.project_access import visible_project_ids
+from utils import panel_state as ps
 
 logger = logging.getLogger(__name__)
 
@@ -80,7 +81,7 @@ def render(user):
     page_header(
         "AI Response Assistant",
         "Runs locally via Ollama. Reuses similar library entries; creates new responses only when needed.",
-        icon="🤖",
+        icon="",
     )
 
     if not ai_service.ollama_available():
@@ -101,16 +102,12 @@ def render(user):
         f"Ollama online · models: {', '.join(models) if models else '(none listed yet)'}"
     )
 
-    tab_gen, tab_rewrite, tab_tools = st.tabs(
-        [
-            "Generate from ticket",
-            "Rewrite / tone",
-            "Translate · Grammar · Summarize",
-        ]
-    )
+    from views.side_panel import AI_VIEWS
+
+    _sv = ps.current("ai", AI_VIEWS, AI_VIEWS[0])
 
     # ── Generate (reuse-first) ───────────────────────────────────
-    with tab_gen:
+    if _sv == "Generate from ticket":
         with SessionLocal() as db:
             projects = db.scalars(
                 select(Project)
@@ -232,7 +229,7 @@ def render(user):
         _render_result(user)
 
     # ── Rewrite ─────────────────────────────────────────────────
-    with tab_rewrite:
+    if _sv == "Rewrite / tone":
         src = st.text_area("Response to rewrite", height=200, key="rw_src")
         tone = st.selectbox("Target tone", TONES, key="rw_tone")
         if st.button("Rewrite", type="primary", key="rw_btn", width="stretch"):
@@ -248,7 +245,7 @@ def render(user):
                         st.error("Rewrite failed. Please try again.")
 
     # ── Tools ───────────────────────────────────────────────────
-    with tab_tools:
+    if _sv == "Translate · Grammar · Summarize":
         src = st.text_area("Text", height=180, key="tool_src")
         c1, c2, c3 = st.columns(3)
         lang = c1.selectbox("Translate to", LANGS)
@@ -292,7 +289,7 @@ def render(user):
     # ── Approvals (manager / admin) ─────────────────────────────
     if allowed(user.role, "approve_content"):
         st.divider()
-        st.markdown("### 📋 AI library approvals")
+        st.markdown("###  AI library approvals")
         try:
             from services.ai_approval_service import (
                 approve_pending,

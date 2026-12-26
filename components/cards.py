@@ -61,11 +61,25 @@ def accent_scope(container_key: str, color: Any) -> str:
 # --------------------------------------------------------------------------- #
 # Page chrome
 # --------------------------------------------------------------------------- #
+def _icon_html(icon: str) -> str:
+    """Icon names render as SVG. Anything else (for example a stored emoji) is dropped."""
+    from components.icons import icon_name_for, svg
+
+    name = icon if icon in svg_names() else icon_name_for(icon, default="")
+    return svg(name, size=22) if name else ""
+
+
+def svg_names() -> tuple[str, ...]:
+    from components.icons import NAMES
+
+    return NAMES
+
+
 def page_header(
     title: str, subtitle: str | None = None, icon: str | None = None
 ) -> None:
     """Standard page title (Syne display face) with optional subtitle."""
-    icon_html = f'<span class="jsl-page-icon">{_e(icon)}</span>' if icon else ""
+    icon_html = f'<span class="jsl-page-icon">{_icon_html(icon)}</span>' if icon else ""
     sub_html = f'<p class="jsl-page-sub">{_e(subtitle)}</p>' if subtitle else ""
     st.markdown(
         f'<div class="jsl-page-head"><h1 class="jsl-page-title">{icon_html}{_e(title)}</h1>'
@@ -115,7 +129,7 @@ def section_header(
 def empty_state(icon: str | None, title: str, hint: str | None = None) -> None:
     """Dashed placeholder. Pass ``icon=None`` for a text-only state."""
     hint_html = f"<p>{_e(hint)}</p>" if hint else ""
-    icon_html = f'<div class="jsl-empty-icon">{_e(icon)}</div>' if icon else ""
+    icon_html = f'<div class="jsl-empty-icon">{_icon_html(icon)}</div>' if icon else ""
     st.markdown(
         f'<div class="jsl-empty">{icon_html}<h3>{_e(title)}</h3>{hint_html}</div>',
         unsafe_allow_html=True,
@@ -125,6 +139,13 @@ def empty_state(icon: str | None, title: str, hint: str | None = None) -> None:
 # --------------------------------------------------------------------------- #
 # Project card (home)
 # --------------------------------------------------------------------------- #
+def _cover_svg(project: Any) -> str:
+    """Project cover: its icon inside a tinted tile. Legacy emoji icons map to a fallback."""
+    from components.icons import icon_name_for, svg
+
+    return svg(icon_name_for(getattr(project, "icon", None)), size=26)
+
+
 def project_card(
     project: Any,
     *,
@@ -148,7 +169,7 @@ def project_card(
             unsafe_allow_html=True,
         )
         pin_clicked = top_right.button(
-            "Unpin project" if pinned else "Pin project",
+            " ",
             icon=":material/star:" if pinned else ":material/star_border:",
             key=f"pin_{prefix}_{pid}",
             help="Unpin project" if pinned else "Pin project to the top",
@@ -156,6 +177,7 @@ def project_card(
         )
         st.markdown(
             '<div class="jsl-proj-body">'
+            f'<div class="jsl-proj-cover">{_cover_svg(project)}</div>'
             f'<div class="jsl-proj-name">{_e(project.name)}</div>'
             f'<div class="jsl-proj-desc">{_e(getattr(project, "description", ""))}</div>'
             "</div>",
@@ -166,18 +188,18 @@ def project_card(
                 [4, 1], vertical_alignment="center", gap="small"
             )
             opened = open_col.button(
-                "Open library",
+                " ",
                 key=f"open_{prefix}_{pid}",
                 type="primary",
                 width="stretch",
                 icon=":material/arrow_forward:",
-                icon_position="right",
+                help="Open library",
             )
             edit_clicked = False
             archive_clicked = False
             if can_manage:
                 with menu_col.popover(
-                    "Project actions",
+                    " ",
                     icon=":material/more_vert:",
                     key=f"menu_{prefix}_{pid}",
                     help="Project actions",

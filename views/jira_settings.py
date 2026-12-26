@@ -24,7 +24,7 @@ def render_jira_settings(user) -> None:
 
     # ========== JIRA ==========
     with left:
-        st.markdown("##### 🎫 Jira")
+        st.markdown("#####  Jira")
         st.caption((JIRA_BASE_URL or "Set JIRA_BASE_URL") + f" · {JIRA_PRODUCT}")
         status = jira_service.credential_status(user.id)
         if status.get("connected"):
@@ -72,7 +72,7 @@ def render_jira_settings(user) -> None:
                         )
                         st.session_state.pop("jira_set_secret", None)
                         st.toast(
-                            f"Jira connected: {info.get('display_name')}", icon="✅"
+                            f"Jira connected: {info.get('display_name')}", icon=":material/check_circle:"
                         )
                         st.rerun()
                     except JiraError as exc:
@@ -86,7 +86,7 @@ def render_jira_settings(user) -> None:
 
     # ========== CONFLUENCE ==========
     with right:
-        st.markdown("##### 📘 Confluence")
+        st.markdown("#####  Confluence")
         base = (CONFLUENCE_BASE_URL or "").rstrip("/") or "Set CONFLUENCE_BASE_URL"
         st.caption(base)
         conf = confluence_service.status(user.id)

@@ -1,0 +1,59 @@
+# Native Streamlit theme aligned with Microsoft Fluent 2 Design System
+# Alias mapping: see services/preference_service.py (official Fluent tokens)
+# https://fluent2.microsoft.design/color-tokens
+
+[theme]
+base = "light"
+primaryColor = "#0F6CBD"          # colorBrandBackground / brand[80]
+backgroundColor = "#FFFFFF"       # colorNeutralBackground1
+secondaryBackgroundColor = "#F5F5F5"  # colorNeutralBackground3
+textColor = "#242424"             # colorNeutralForeground1
+font = "DM Sans"
+headingFont = "Syne"
+codeFont = "IBM Plex Mono"
+baseRadius = "medium"
+borderColor = "#E0E0E0"           # colorNeutralStroke2
+
+[[theme.fontFaces]]
+family = "DM Sans"
+url = "app/static/fonts/dm-sans-latin-wght-normal.woff2"
+weight = "100 1000"
+
+[[theme.fontFaces]]
+family = "Syne"
+url = "app/static/fonts/syne-latin-700-normal.woff2"
+weight = 700
+
+[[theme.fontFaces]]
+family = "Syne"
+url = "app/static/fonts/syne-latin-800-normal.woff2"
+weight = 800
+
+[[theme.fontFaces]]
+family = "IBM Plex Mono"
+url = "app/static/fonts/ibm-plex-mono-latin-400-normal.woff2"
+weight = 400
+
+[[theme.fontFaces]]
+family = "IBM Plex Mono"
+url = "app/static/fonts/ibm-plex-mono-latin-500-normal.woff2"
+weight = 500
+
+[theme.sidebar]
+backgroundColor = "#F3F3F3"       # neutral panel (Fluent style)
+secondaryBackgroundColor = "#EBEBEB"
+textColor = "#242424"
+borderColor = "#E0E0E0"
+
+[server]
+maxUploadSize = 10
+enableXsrfProtection = true
+enableStaticServing = true
+headless = true
+
+[client]
+showSidebarNavigation = false
+toolbarMode = "minimal"
+
+[browser]
+gatherUsageStats = false

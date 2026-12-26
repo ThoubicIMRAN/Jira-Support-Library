@@ -61,8 +61,8 @@ GRID_COLUMNS_MIN = 1
 ACTIVE_WORKSPACE_TABS = (WORKSPACE_TAB_SEARCH, WORKSPACE_TAB_FAVORITES)
 
 TAB_LABELS: dict[str, str] = {
-    WORKSPACE_TAB_SEARCH: "🔍 Global search",
-    WORKSPACE_TAB_FAVORITES: "★ Favorites",
+    WORKSPACE_TAB_SEARCH: "Global search",
+    WORKSPACE_TAB_FAVORITES: "Favorites",
 }
 
 
@@ -147,11 +147,11 @@ def _response_tile(
 
     with st.container(border=True):
         st.markdown(f"**{row.title}**")
-        st.caption(f"{project.icon} {project.name} · 📂 {row.category.name}")
+        st.caption(f"{project.name} · {row.category.name}")
 
         row_tags = tags.get(row.id) or []
         if row_tags:
-            st.caption(" · ".join(f"🏷️ {tag}" for tag in row_tags))
+            st.caption(" · ".join(row_tags))
         if row.preview:
             st.caption(row.preview)
 
@@ -159,7 +159,7 @@ def _response_tile(
 
         col_fav, col_open = st.columns(2)
 
-        fav_label = "★ Remove favorite" if is_fav else "☆ Add favorite"
+        fav_label = "Remove favorite" if is_fav else "Add favorite"
         if col_fav.button(
             fav_label,
             key=f"{key_prefix}_fav_{row.id}",
@@ -290,9 +290,9 @@ def _render_search_tab(user, favorites: set[int]) -> None:
         )
 
         col_search, col_save, col_reset = st.columns([1, 1, 1])
-        submitted = col_search.form_submit_button("🔍 Search", width="stretch")
-        save_clicked = col_save.form_submit_button("💾 Save search", width="stretch")
-        reset_clicked = col_reset.form_submit_button("♻️ Reset", width="stretch")
+        submitted = col_search.form_submit_button("Search", icon=":material/search:", width="stretch")
+        save_clicked = col_save.form_submit_button("Save search", icon=":material/save:", width="stretch")
+        reset_clicked = col_reset.form_submit_button("Reset", icon=":material/restart_alt:", width="stretch")
 
     if reset_clicked:
         for key in (
@@ -353,7 +353,7 @@ def _render_favorites_tab(user, favorites: set[int]) -> None:
         return
 
     if not rows:
-        st.info("No favorites yet. Select ☆ on any response to add it here.")
+        st.info("No favorites yet. Use the star on any response to add it here.")
         return
 
     export_payload = [
@@ -368,7 +368,7 @@ def _render_favorites_tab(user, favorites: set[int]) -> None:
     ]
 
     st.download_button(
-        "⬇️ Export favorites (JSON)",
+        "⬇ Export favorites (JSON)",
         data=json.dumps(export_payload, ensure_ascii=False, indent=2),
         file_name="jira_favorites.json",
         mime="application/json",
@@ -498,7 +498,7 @@ def render(user) -> None:
     page_header(
         "My Workspace",
         "Search, favourites, recently viewed and saved searches.",
-        icon="⭐",
+        icon=":material/star:",
     )
 
     _render_flash()

@@ -14,6 +14,7 @@ from __future__ import annotations
 import hmac
 import html
 import logging
+import re
 import sys
 import time
 from pathlib import Path
@@ -27,6 +28,7 @@ from sqlalchemy import select  # noqa: E402
 
 from auth import allowed, ensure_superadmin  # noqa: E402
 from components.cards import initials  # noqa: E402
+from components.icons import svg  # noqa: E402
 from config import APP_NAME, HEALTH_TOKEN  # noqa: E402
 from database import Category, Project, SessionLocal, User, init_db  # noqa: E402
 from seed_data import seed_if_empty  # noqa: E402
@@ -79,7 +81,7 @@ from views import (  # noqa: E402
 
 logger = logging.getLogger(__name__)
 
-st.set_page_config(page_title=APP_NAME, page_icon="🎯", layout="wide")
+st.set_page_config(page_title=APP_NAME, page_icon=":material/menu_book:", layout="wide")
 configure_logging()
 st.session_state.setdefault("correlation_id", new_correlation_id())
 
@@ -125,6 +127,19 @@ def _can_open(role: str, page: str) -> bool:
     return True
 
 
+@st.cache_data(show_spinner=False, max_entries=8)
+def _stylesheet_html(path_str: str) -> str:
+    """The stylesheet as one minified <style> block, read from disk once per process.
+
+    Streamlit sends every element again on each rerun, so a smaller block means less data per click.
+    """
+    text = Path(path_str).read_text(encoding="utf-8")
+    text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
+    text = re.sub(r"\s+", " ", text)
+    text = re.sub(r"\s*([{};:,>])\s*", r"\1", text)
+    return "<style>" + text.strip() + "</style>"
+
+
 STYLESHEET = APP_DIR / "assets" / "styles.css"
 
 
@@ -133,8 +148,13 @@ def _inject_tokens(preferences) -> None:
 
 
 if STYLESHEET.exists():
-    st.html(STYLESHEET)
+    st.html(_stylesheet_html(str(STYLESHEET)))
 _inject_tokens(DEFAULTS)
+# BookBase layout layer: loaded last so its structure rules win; it reads the same tokens,
+# so the user's accent, radius and light/dark choice still apply.
+BOOKBASE_CSS = APP_DIR / "assets" / "bookbase.css"
+if BOOKBASE_CSS.exists():
+    st.html(_stylesheet_html(str(BOOKBASE_CSS)))
 
 
 @st.cache_resource(show_spinner=False)
@@ -374,142 +394,47 @@ def _render_top_bar() -> None:
         goto(PAGE_HOME, clear_project=True)
 
 
+from components.shortcuts import install_shortcuts  # noqa: E402
+install_shortcuts()
 _render_top_bar()
 
 
-def _nav_button(
-    label: str, target: str, key: str, icon: str | None = None, **goto_kwargs
-) -> None:
-    active = page == target
-    if st.button(
-        label,
-        key=key,
-        icon=icon,
-        width="stretch",
-        type="primary" if active else "tertiary",
-    ):
-        goto(target, **goto_kwargs)
+@st.cache_data(ttl=30, show_spinner=False, max_entries=512)
+def _replies_waiting(user_id: int) -> bool:
+    """Cached for 30 seconds: the red dot does not need a database read on every click."""
+    from services import waiting_queue as wq
+
+    return any(r.get("customer_replied_at") for r in wq.list_waiting(user_id))
 
 
-def _render_project_categories() -> None:
-    project_id = st.session_state.get("project_id")
-    if project_id is None:
-        return
-    with SessionLocal() as db:
-        project = db.get(Project, project_id)
-        categories = (
-            db.scalars(
-                select(Category)
-                .where(Category.project_id == project_id)
-                .order_by(Category.sort_order, Category.id)
-            ).all()
-            if project and not project.is_deleted
-            else []
-        )
-    if not categories:
-        return
-    st.markdown(
-        f'<div class="jsl-sb-label">{project.name}</div>', unsafe_allow_html=True
-    )
-    active_filter = st.session_state.get("category_filter")
-    if st.button(
-        "All categories",
-        key="sbcat_all",
-        icon=":material/list:",
-        width="stretch",
-        type="primary" if not active_filter else "tertiary",
-    ):
-        st.session_state.pop("category_filter", None)
-        st.rerun()
-    for cat in categories:
-        if st.button(
-            cat.name,
-            key=f"sbcat_{cat.id}",
-            width="stretch",
-            type="primary" if active_filter == cat.id else "tertiary",
-        ):
-            st.session_state.category_filter = cat.id
-            st.rerun()
+def _dashboard_has_replies() -> bool:
+    """A red dot on My Dashboard when a waiting ticket has a new customer reply."""
+    try:
+        return _replies_waiting(int(user.id))
+    except Exception:  # noqa: BLE001
+        logger.exception("Could not read waiting replies for the rail")
+        return False
 
 
 def _render_sidebar() -> None:
+    from components.rail import render_mobile_nav, render_rail
+    from views.side_panel import render_panel
+
+    render_rail(user, page, unread, _dashboard_has_replies())
     with st.sidebar:
-        st.markdown(
-            '<div class="jsl-sb-brand"><div class="jsl-brand-logo">🎯</div><div>'
-            f'<div class="jsl-sb-title">{APP_NAME}</div><div class="jsl-sb-sub">IT Operations · Enterprise Support Platform</div></div></div>',
-            unsafe_allow_html=True,
-        )
-        st.markdown(
-            '<div class="jsl-sb-label">Command library (Jira)</div>',
-            unsafe_allow_html=True,
-        )
-        _nav_button(
-            "Home", PAGE_HOME, "nav_home", ":material/home:", clear_project=True
-        )
-        _nav_button("My Workspace", PAGE_WORKSPACE, "nav_workspace", ":material/star:")
-        _nav_button(
-            "My Dashboard",
-            PAGE_DASHBOARD,
-            "nav_dashboard",
-            ":material/dashboard:",
-            clear_project=True,
-        )
-        _nav_button(
-            "What's New",
-            PAGE_WHATS_NEW,
-            "nav_whats_new",
-            ":material/new_releases:",
-            clear_project=True,
-        )
-        _nav_button("AI Assistant", PAGE_AI, "nav_ai", ":material/smart_toy:")
-        st.markdown('<div class="jsl-sb-label">Workspace</div>', unsafe_allow_html=True)
-        _nav_button("Support", PAGE_SUPPORT, "nav_support", ":material/support_agent:")
-        _nav_button(
-            f"Notifications ({unread})" if unread else "Notifications",
-            PAGE_NOTIFICATIONS,
-            "nav_notifications",
-            ":material/notifications:",
-        )
-
-        if page == PAGE_PROJECT:
-            _render_project_categories()
-
-        st.divider()
-        is_dark = preferences.get("theme") == "dark"
-        if st.button(
-            "Light mode" if is_dark else "Dark mode",
-            key="quick_theme_toggle",
-            icon=":material/light_mode:" if is_dark else ":material/dark_mode:",
-            width="stretch",
-            type="tertiary",
-        ):
-            _toggle_theme()
-        if is_admin_area:
-            _nav_button(
-                "Admin Settings",
-                PAGE_ADMIN_SETTINGS,
-                "nav_admin_settings",
-                ":material/settings:",
-            )
-            if allowed(user.role, "view_health"):
-                _nav_button(
-                    "Health", PAGE_HEALTH, "nav_health", ":material/monitor_heart:"
-                )
+        render_mobile_nav(user, page, unread)  # shown in the mobile drawer only
+        render_panel(user, page)
 
 
+from services.perf import timed  # noqa: E402
+
+with timed("sidebar"):
+    _render_sidebar()
+
+_page_start = time.perf_counter()
 try:
-    from services.comms_service import active_maintenance
-
-    _m = active_maintenance()
-    if _m:
-        st.warning(f"**Maintenance:** {_m['title']} — {_m['message']}")
-except Exception:  # noqa: BLE001
-    logger.exception("Could not load maintenance banner")
-
-_render_sidebar()
-
-try:
-    PAGE_RENDERERS[page](user)
+    with timed(f"page:{page}"):
+        PAGE_RENDERERS[page](user)
 except Exception:  # noqa: BLE001
     logger.exception("Unhandled error while rendering page %s", page)
     st.error(
@@ -517,5 +442,8 @@ except Exception:  # noqa: BLE001
         "Please try again or contact your administrator."
     )
     st.caption(f"Reference: {st.session_state.get('correlation_id', 'n/a')}")
-    if st.button("← Back to Home", key="error_home"):
-        goto(PAGE_HOME, clear_project=True)
+logger.info("page %s rendered in %.0f ms", page, (time.perf_counter() - _page_start) * 1000)
+
+from components.footer import render_footer  # noqa: E402
+
+render_footer()

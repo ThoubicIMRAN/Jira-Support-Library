@@ -123,7 +123,12 @@ class JiraClient:
         try:
             return resp.json()
         except Exception:
-            return resp.text
+            # A login page, proxy page or deprecated endpoint answers with text, not JSON.
+            raise JiraError(
+                "Jira returned a non-JSON response. Check JIRA_BASE_URL and that the URL "
+                "points to the Jira REST API, not a sign-in or proxy page.",
+                status=resp.status_code,
+            )
 
     def get(self, path: str, **kwargs: Any) -> Any:
         return self.request("GET", path, **kwargs)
@@ -328,4 +333,6 @@ class JiraClient:
             f"/rest/api/{api}/search",
             params={"jql": jql, "maxResults": max_results, "fields": fields},
         )
-        return list((data or {}).get("issues") or [])
+        if not isinstance(data, dict):
+            raise JiraError("Unexpected search response from Jira.")
+        return list(data.get("issues") or [])

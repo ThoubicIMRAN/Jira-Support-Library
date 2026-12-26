@@ -95,7 +95,7 @@ def _open_project(project_id: int) -> None:
 # Preferences
 # --------------------------------------------------------------------------- #
 def _render_preferences(user, state: dict[str, Any]) -> None:
-    with st.expander("⚙️ Notification preferences"):
+    with st.expander("Notification preferences", icon=":material/settings:"):
         with st.form("notification_preferences", clear_on_submit=False):
             new_enabled = st.checkbox(
                 "New responses",
@@ -129,7 +129,7 @@ def _render_preferences(user, state: dict[str, Any]) -> None:
             st.error("Could not save notification preferences. Please try again.")
             return
 
-        st.toast("Notification preferences saved.", icon="✅")
+        st.toast("Notification preferences saved.", icon=":material/check_circle:")
         st.rerun()
 
 
@@ -218,7 +218,7 @@ def _render_item(row: Any) -> None:
             b
             for b in (
                 _project_label(row),
-                f"📂 {_category_name(row)}" if _category_name(row) else "",
+                _category_name(row) or "",
                 f"Updated {updated_at}" if updated_at else "",
                 f"Created {created_at}" if created_at else "",
             )
@@ -251,7 +251,7 @@ def _render_item(row: Any) -> None:
 # Entry point
 # --------------------------------------------------------------------------- #
 def render(user) -> None:
-    page_header("🔔 Notifications")
+    page_header("Notifications", icon="bell")
 
     try:
         state = get_state(user.id)

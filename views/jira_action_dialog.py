@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from html import escape
+
 import base64
 import hashlib
 import logging
@@ -14,7 +16,11 @@ from config import JIRA_BASE_URL, JIRA_ENABLED, JIRA_MAX_ATTACHMENT_MB, JIRA_PRO
 from services import jira_service
 from services.confluence_client import ConfluenceError
 from services.jira_client import JiraError
-from services.jira_dialog_helpers import first_step_problem, preset_chain
+from services.jira_dialog_helpers import (
+    first_step_problem,
+    preset_chain,
+    startable_chains,
+)
 from services.jira_dialog_safety import (
     action_plan_lines,
     execution_fingerprint,
@@ -24,6 +30,19 @@ from services.jira_dialog_safety import (
 from services.jira_post_flow import run_post_steps
 from services.jira_text import build_comment_preview
 from services.jira_transition_chains import chains_for_project
+from components.rich_paste import rich_paste_text_area
+from services.resolution_notes_library import (
+    NotesError,
+    create_note,
+    delete_note,
+    format_note_for_library,
+    list_notes,
+    update_note,
+)
+from auth import allowed
+from services import dialog_memory as memory
+from config import RESOLUTION_NOTE_REQUIRED
+from components.icons import svg
 from utils.errors import log_ignored
 
 logger = logging.getLogger(__name__)
@@ -146,33 +165,129 @@ def clear_dialog_state(response_id: str) -> None:
     _clear_dialog_state(response_id, None)
 
 
+def _manage_saved_notes(response_id: str, notes_lib: list[dict], user) -> None:
+    """Read / Edit / Delete saved resolution notes. Each action is re-checked by the service."""
+    pick = st.selectbox(
+        "Saved note",
+        options=list(range(len(notes_lib))),
+        format_func=lambda i: _safe_text(notes_lib[i]["title"], 60),
+        key=_sk(response_id, "rn_manage_pick"),
+    )
+    note = notes_lib[pick]
+    st.caption("Library format (as it appears in the Jira comment)")
+    st.code(format_note_for_library(note), language=None)
+
+    nid = note["id"]
+    can_edit = allowed(user.role, "edit")
+    can_delete = allowed(user.role, "delete") or user.role == "manager"
+    if not can_edit and not can_delete:
+        st.caption("Your role can read saved notes but not change them.")
+        return
+
+    if can_edit:
+        new_title = st.text_input(
+            "Title",
+            value=note["title"],
+            max_chars=240,
+            key=_sk(response_id, f"rn_title_{nid}"),
+        )
+        new_url = st.text_input(
+            "Confluence link",
+            value=note.get("confluence_url") or "",
+            key=_sk(response_id, f"rn_url_{nid}"),
+        )
+        new_notes = st.text_area(
+            "Notes",
+            value=note["notes"],
+            height=120,
+            key=_sk(response_id, f"rn_body_{nid}"),
+        )
+        if st.button("Save changes", key=_sk(response_id, f"rn_save_{nid}")):
+            try:
+                update_note(
+                    nid,
+                    title=new_title,
+                    notes=new_notes,
+                    confluence_url=new_url,
+                    user_id=user.id,
+                    role=user.role,
+                )
+                st.toast("Note updated")
+            except NotesError as exp:
+                st.error(str(exp))
+
+    if can_delete:
+        confirm = st.checkbox(
+            "I want to delete this note",
+            key=_sk(response_id, f"rn_del_ok_{nid}"),
+        )
+        if st.button(
+            "Delete note",
+            key=_sk(response_id, f"rn_del_{nid}"),
+            disabled=not confirm,
+        ):
+            try:
+                delete_note(nid, user_id=user.id, role=user.role)
+                st.toast("Note deleted")
+            except NotesError as exp:
+                st.error(str(exp))
+
+
+def _similar_resolved_panel(response_id: str, user, issue: dict) -> None:
+    """Up to five resolved tickets from the same project. 'Use closing comment' copies a
+    past closing comment into Resolution notes (the agent reviews it before posting)."""
+    from services.similar_tickets import find_similar_resolved
+    from services import jira_service as _js
+
+    found_key = _sk(response_id, "similar_found")
+    if st.button("Find similar resolved tickets", key=_sk(response_id, "similar_find")):
+        try:
+            st.session_state[found_key] = find_similar_resolved(user.id, issue)
+        except Exception as exc:  # noqa: BLE001 - safe message only
+            st.session_state[found_key] = []
+            st.error(_msg(exc))
+    matches = st.session_state.get(found_key)
+    if matches is None:
+        st.caption("Searches closed tickets in the same project. Runs only when you ask.")
+        return
+    if not matches:
+        st.caption("No similar resolved tickets found.")
+        return
+    for i, m in enumerate(matches):
+        c1, c2 = st.columns([4, 1.4], vertical_alignment="center")
+        c1.markdown(
+            f"**{_safe_text(m['key'], 20)}** · {_safe_text(m['summary'], 90)}  \n"
+            f"<span class='jsl-jd-label'>{_safe_text(m['status'], 30)} · "
+            f"{_safe_text(m.get('resolution') or 'no resolution', 30)}</span>",
+            unsafe_allow_html=True,
+        )
+        if c2.button("Use closing comment", key=_sk(response_id, f"similar_use_{i}")):
+            try:
+                comments = _js.list_comments(user.id, m["key"], limit=50)
+                public = [c for c in comments if c.get("public") and c.get("body")]
+                if not public:
+                    st.toast("That ticket has no public comment to reuse")
+                else:
+                    st.session_state[_sk(response_id, "pending_res_notes")] = public[-1]["body"]
+                    st.toast("Copied to Resolution notes. Tick Closing to review.")
+            except Exception as exc:  # noqa: BLE001
+                st.error(_msg(exc))
+
+
+def _apply_last_settings(response_id: str, last: dict) -> None:
+    """on_click: copy visibility and the time pattern from the last ticket (before widgets exist)."""
+    st.session_state[_sk(response_id, "visibility")] = last["visibility"]
+    st.session_state[_sk(response_id, "time")] = last["time_pattern"]
+    st.session_state[_sk(response_id, "copied_from")] = last["ticket_key"]
+
+
+
+
 def _apply_pending(response_id: str, widget_name: str) -> None:
     """Transfer a pending_<name> shadow value into the widget-owned key before widget creation."""
     pending = _sk(response_id, f"pending_{widget_name}")
     if pending in st.session_state:
         st.session_state[_sk(response_id, widget_name)] = st.session_state.pop(pending)
-
-
-def _collect_watch_ids(response_id: str, issue: dict) -> list[str]:
-    ids: list[str] = []
-    if st.session_state.get(_sk(response_id, "watch_assignee")):
-        aid = _safe_wiki_user(issue.get("assignee_username") or "")
-        if aid:
-            ids.append(aid)
-    if st.session_state.get(_sk(response_id, "extra_as_watchers"), True):
-        raw = st.session_state.get(_sk(response_id, "extra_mentions")) or ""
-        for part in re.split(r"[,;\s]+", raw):
-            u = _safe_wiki_user(part.lstrip("@"))
-            if u:
-                ids.append(u)
-        ids.extend(st.session_state.get(_sk(response_id, "auto_watch_from_body")) or [])
-    # de-dupe, cap
-    seen, out = set(), []
-    for u in ids:
-        if u and u not in seen:
-            seen.add(u)
-            out.append(u)
-    return out[:_MAX_EXTRA_USERS]
 
 
 # ---------------------------------------------------------------------------
@@ -200,7 +315,7 @@ def jira_action_dialog(
     # ---------------- header ----------------
     st.caption(
         f"{_safe_text(status.get('display_name') or 'you')} · {JIRA_PRODUCT}"
-        + (f" · only **{required}-***" if required else " · ⚠️ no Jira link")
+        + (f" · only **{required}-***" if required else " ·  no Jira link")
     )
 
     # Only a ticket queued on purpose (My Dashboard) is prefilled; nothing is remembered between opens.
@@ -337,6 +452,7 @@ def jira_action_dialog(
             disabled=mention_mode != "wiki",
             placeholder="username (Hello [~user])",
         )
+        _apply_pending(response_id, "visibility")
         visibility = g3.radio(
             "Visibility",
             ["customer", "internal"],
@@ -345,6 +461,29 @@ def jira_action_dialog(
             key=_sk(response_id, "visibility"),
         )
         internal = visibility == "internal"
+
+        # ---------------- same as last ticket ----------------
+        try:
+            last = memory.last_settings(user.id)
+        except Exception:  # noqa: BLE001
+            log_ignored(__name__)
+            last = None
+        copied_key = _sk(response_id, "copied_from")
+        if last and last.get("ticket_key") and last["ticket_key"] != issue.get("key"):
+            sl1, sl2 = st.columns([2.6, 1], vertical_alignment="center")
+            copied = st.session_state.get(copied_key)
+            sl1.caption(
+                f"Copied from {_safe_text(copied, 20)}: visibility and time pattern"
+                if copied
+                else f"Last ticket was {_safe_text(last['ticket_key'], 20)}"
+            )
+            sl2.button(
+                "Same as last",
+                key=_sk(response_id, "same_as_last"),
+                width="stretch",
+                on_click=_apply_last_settings,
+                args=(response_id, last),
+            )
 
         # ---------------- suggested replies ----------------
         if project_id:
@@ -366,7 +505,7 @@ def jira_action_dialog(
                     with s_cols[i]:
                         sb1, sb2, sb3 = st.columns([3.2, 0.8, 0.8], gap="small")
                         if sb1.button(
-                            f"📌 {_safe_text(sug.get('title') or '')[:20]}",
+                            f" {_safe_text(sug.get('title') or '')[:20]}",
                             key=_sk(response_id, f"sug_{sug.get('id')}"),
                             width="stretch",
                         ):
@@ -375,7 +514,7 @@ def jira_action_dialog(
                             )
                             st.toast("Template applied")
                         if sb2.button(
-                            "👍", key=_sk(response_id, f"up_{sug.get('id')}")
+                            "", key=_sk(response_id, f"up_{sug.get('id')}")
                         ):
                             try:
                                 from services.suggestion_feedback import record_vote
@@ -387,7 +526,7 @@ def jira_action_dialog(
                             except Exception:
                                 log_ignored(__name__)
                         if sb3.button(
-                            "👎", key=_sk(response_id, f"dn_{sug.get('id')}")
+                            "", key=_sk(response_id, f"dn_{sug.get('id')}")
                         ):
                             try:
                                 from services.suggestion_feedback import record_vote
@@ -399,179 +538,23 @@ def jira_action_dialog(
                             except Exception:
                                 log_ignored(__name__)
 
-        # ---------------- people ----------------
-        _watch_n = len(_collect_watch_ids(response_id, issue))
-        _people_title = (
-            f"People & watchers ({_watch_n})" if _watch_n else "People & watchers"
-        )
-        with st.expander(_people_title, expanded=False):
-            st.caption(
-                "Mention with Jira wiki `[~username]`. Selected people are also added as watchers on post."
-            )
-            chip_cols = st.columns(2, gap="small")
-            reporter_name = issue.get("reporter") or ""
-            reporter_id = issue.get("reporter_username") or ""
-            assignee_name = issue.get("assignee") or ""
-            assignee_id = issue.get("assignee_username") or ""
-            if chip_cols[0].button(
-                f"Reporter: {_safe_text(reporter_name)[:18] or '—'}",
-                key=_sk(response_id, "chip_rep"),
-                disabled=not bool(reporter_id or reporter_name),
-                help="Set wiki user to reporter",
-                width="stretch",
-            ):
-                u = _safe_wiki_user(reporter_id or reporter_name)
-                if u:
-                    st.session_state[_sk(response_id, "pending_mention_user")] = u
-                    st.toast("Reporter set as wiki user")
-            if chip_cols[1].button(
-                f"Assignee: {_safe_text(assignee_name)[:18] or '—'}",
-                key=_sk(response_id, "chip_asg"),
-                disabled=not bool(assignee_id or assignee_name),
-                help="Mention + watch assignee",
-                width="stretch",
-            ):
-                st.session_state[_sk(response_id, "pending_mention_assignee")] = True
-                st.session_state[_sk(response_id, "pending_watch_assignee")] = True
-                st.toast("Assignee will be mentioned & watched")
-
-            _apply_pending(response_id, "mention_assignee")
-            _apply_pending(response_id, "watch_assignee")
-            chk1, chk2 = st.columns(2, gap="small")
-            chk1.checkbox(
-                "Mention assignee",
-                key=_sk(response_id, "mention_assignee"),
-                disabled=not bool(assignee_id or assignee_name),
-            )
-            chk2.checkbox(
-                "Watch assignee",
-                key=_sk(response_id, "watch_assignee"),
-                disabled=not bool(assignee_id),
-            )
-
-            # Jira user search
-            pq1, pq2 = st.columns([3, 1], gap="small")
-            people_q = pq1.text_input(
-                "Search Jira users",
-                key=_sk(response_id, "people_q"),
-                placeholder="name or username…",
-                label_visibility="collapsed",
-            )
-            if pq2.button(
-                "Search", key=_sk(response_id, "people_search"), width="stretch"
-            ):
-                q = (people_q or "").strip()[:_MAX_QUERY_LEN]
-                if not q:
-                    st.toast("Enter a search term")
-                else:
-                    with st.spinner("Searching users…"):
-                        try:
-                            hits = jira_service.search_jira_users(user.id, q) or []
-                            st.session_state[_sk(response_id, "people_hits")] = hits
-                        except Exception as exc:
-                            st.error(_msg(exc))
-                            st.session_state[_sk(response_id, "people_hits")] = []
-            people_hits = st.session_state.get(_sk(response_id, "people_hits")) or []
-            if people_hits:
-                for i, u in enumerate(people_hits[:8]):
-                    label = (
-                        u.get("displayName")
-                        or u.get("name")
-                        or u.get("accountId")
-                        or "?"
-                    )
-                    ident_raw = (u.get("name") or u.get("accountId") or "").strip()
-                    ident = _safe_wiki_user(ident_raw)
-                    email = _safe_text(u.get("emailAddress") or "")
-                    c1, c2, c3 = st.columns([3, 1, 1], gap="small")
-                    c1.caption(
-                        f"**{_safe_text(label)}**"
-                        + (f" · {email}" if email else "")
-                        + (f" · `{ident}`" if ident else "")
-                    )
-                    if c2.button(
-                        "Wiki", key=_sk(response_id, f"p_wiki_{i}"), disabled=not ident
-                    ):
-                        st.session_state[_sk(response_id, "pending_mention_user")] = (
-                            ident
-                        )
-                        st.toast(f"Wiki user → {ident}")
-                    if c3.button(
-                        "+Watch",
-                        key=_sk(response_id, f"p_watch_{i}"),
-                        disabled=not ident,
-                    ):
-                        cur = (
-                            st.session_state.get(_sk(response_id, "extra_mentions"))
-                            or ""
-                        )
-                        parts = [
-                            p.strip() for p in re.split(r"[,;\s]+", cur) if p.strip()
-                        ]
-                        if ident not in parts and len(parts) < _MAX_EXTRA_USERS:
-                            parts.append(ident)
-                        st.session_state[_sk(response_id, "pending_extra_mentions")] = (
-                            ", ".join(parts)
-                        )
-                        st.session_state[
-                            _sk(response_id, "pending_extra_as_watchers")
-                        ] = True
-                        st.toast(f"Added watcher {ident}")
-
-            _apply_pending(response_id, "extra_mentions")
-            _apply_pending(response_id, "extra_as_watchers")
-            extra_mentions = st.text_input(
-                "Other usernames (comma-separated)",
-                key=_sk(response_id, "extra_mentions"),
-                placeholder="j.doe, a.smith",
-                help="Server/DC: username. Cloud: accountId when required.",
-            )
-            st.checkbox(
-                "Also add these users as watchers",
-                value=True,
-                key=_sk(response_id, "extra_as_watchers"),
-            )
-
-            # validate extra_mentions
-            bad_tokens = []
-            mention_bits = []
-            if (
-                st.session_state.get(_sk(response_id, "mention_assignee"))
-                and assignee_id
-            ):
-                a = _safe_wiki_user(assignee_id)
-                if a:
-                    mention_bits.append(f"[~{a}]")
-            for part in re.split(r"[,;\s]+", extra_mentions or ""):
-                if not part:
-                    continue
-                u = _safe_wiki_user(part.lstrip("@"))
-                if u:
-                    mention_bits.append(f"[~{u}]")
-                else:
-                    bad_tokens.append(_safe_text(part, 24))
-            if bad_tokens:
-                st.warning("Ignored invalid usernames: " + ", ".join(bad_tokens[:8]))
-            st.session_state[_sk(response_id, "mention_line")] = (
-                ("cc: " + " ".join(mention_bits)) if mention_bits else ""
-            )
-
         # ---------------- actions: time + transitions ----------------
         st.markdown('<div class="jsl-jd-label">Actions</div>', unsafe_allow_html=True)
         cache_k = _sk(response_id, "tr_cache_" + str(issue.get("key") or ""))
-        transitions = st.session_state.get(cache_k) or []
-        if not transitions:
+        cached = st.session_state.get(cache_k)
+        if cached is None:  # cache the answer even when it is empty, so reruns do not call Jira again
             try:
-                transitions = (
+                cached = (
                     jira_service.list_transitions_friendly(
                         user.id, issue["key"], jira_project_key=issue.get("project_key")
                     )
                     or []
                 )
-                st.session_state[cache_k] = transitions
             except Exception:
                 logger.exception("list transitions failed")
-                transitions = []
+                cached = []
+            st.session_state[cache_k] = cached
+        transitions = cached
         label_to_id = {}
         labels_ordered = []
         for x in transitions:
@@ -581,13 +564,28 @@ def jira_action_dialog(
         preset_steps: list[str] = []
         chain_problem = ""
         try:
-            saved_chains = chains_for_project(issue.get("project_key"))
+            project_chains = chains_for_project(issue.get("project_key"))
         except Exception:
             logger.exception("could not load transition chains")
-            saved_chains = []
+            project_chains = []
+        try:
+            startable = startable_chains(project_chains, issue.get("status"), transitions)
+        except Exception:
+            logger.exception("could not filter transition chains")
+            startable = []
+        # Show the startable chains when there are any. Otherwise show every chain for the project,
+        # so the picker never disappears; posting is still blocked by the chain check below.
+        saved_chains = startable or project_chains
+        chains_are_all = bool(project_chains) and not startable
 
         if saved_chains:
             a1, a2, a3 = st.columns([0.9, 1.1, 1.3], gap="small")
+            if chains_are_all:
+                st.caption(
+                    f"No saved chain starts from {_safe_text(issue.get('status') or 'this status', 40)}. "
+                    "Showing all chains for this project."
+                )
+            _apply_pending(response_id, "time")
             time_raw = a1.text_input(
                 "Log time", placeholder="15m / 1h 30m", key=_sk(response_id, "time")
             )
@@ -604,6 +602,7 @@ def jira_action_dialog(
             preset_steps = next(
                 (c["steps"] for c in saved_chains if c["name"] == preset_name), []
             )
+            _apply_pending(response_id, "transitions_multi")
             selected_labels = a3.multiselect(
                 "Transitions",
                 labels_ordered,
@@ -615,9 +614,11 @@ def jira_action_dialog(
             )
         else:
             a1, a3 = st.columns([1, 1.8], gap="small")
+            _apply_pending(response_id, "time")
             time_raw = a1.text_input(
                 "Log time", placeholder="15m / 1h 30m", key=_sk(response_id, "time")
             )
+            _apply_pending(response_id, "transitions_multi")
             selected_labels = a3.multiselect(
                 "Transitions (order = steps)",
                 labels_ordered,
@@ -671,6 +672,9 @@ def jira_action_dialog(
                     placeholder="data:image/png;base64,…",
                 )
 
+        with st.expander("Similar resolved tickets", expanded=False):
+            _similar_resolved_panel(response_id, user, issue)
+
         # ---------------- resolution (only when closing) ----------------
         is_closing = st.checkbox("Closing / resolve", key=_sk(response_id, "closing"))
         resolution_notes = ""
@@ -683,9 +687,9 @@ def jira_action_dialog(
 
                 conf_url = st.text_input("Confluence URL", key=conf_key)
                 try:
-                    from services.resolution_notes_library import list_notes
-
-                    notes_lib = list_notes(project_id)
+                    notes_lib = list_notes(
+                        project_id, user_id=user.id, role=user.role
+                    )
                 except Exception:
                     notes_lib = []
                 if notes_lib:
@@ -807,9 +811,7 @@ def jira_action_dialog(
                     "Save note to library", key=_sk(response_id, "rn_save")
                 ):
                     try:
-                        from services.resolution_notes_library import save_note
-
-                        save_note(
+                        create_note(
                             project_id=project_id,
                             title=f"{issue['key']} note",
                             notes=resolution_notes,
@@ -818,10 +820,15 @@ def jira_action_dialog(
                             )
                             or "",
                             user_id=user.id,
+                            role=user.role,
                         )
                         st.toast("Saved to resolution library")
                     except Exception as exp:
                         st.error(_msg(exp))
+
+                if notes_lib:
+                    with st.expander("Manage saved notes", expanded=False):
+                        _manage_saved_notes(response_id, notes_lib, user)
 
     with right_col, st.container(border=True):
         # ---------------- template fields + live preview ----------------
@@ -846,7 +853,7 @@ def jira_action_dialog(
             if len(bracket_labels) == 1:
                 label = bracket_labels[0]
                 key = _sk(response_id, "tf_" + label.lower().replace(" ", "_")[:40])
-                field_values[label] = st.text_area(
+                field_values[label] = rich_paste_text_area(
                     label,
                     key=key,
                     height=64,
@@ -857,7 +864,7 @@ def jira_action_dialog(
                 for i, label in enumerate(bracket_labels):
                     key = _sk(response_id, "tf_" + label.lower().replace(" ", "_")[:40])
                     with cols[i % 2]:
-                        field_values[label] = st.text_area(
+                        field_values[label] = rich_paste_text_area(
                             label,
                             key=key,
                             height=64,
@@ -961,7 +968,7 @@ def jira_action_dialog(
             '<div class="jsl-jd-label">Execution plan</div>',
             unsafe_allow_html=True,
         )
-        watchers_for_post = _collect_watch_ids(response_id, issue)
+        watchers_for_post: list[str] = []  # People & watchers was removed from the dialog
         files_n = len(uploads) if uploads else 0
         _tlabels = [lab for _, lab in transition_chain]
         plan = action_plan_lines(
@@ -1070,7 +1077,10 @@ def jira_action_dialog(
             else:
                 return
 
-        can_post = not leftover and has_selected_action and not chain_problem
+        quality_missing = bool(is_closing) and RESOLUTION_NOTE_REQUIRED and not str(resolution_notes or "").strip()
+        can_post = not leftover and has_selected_action and not chain_problem and not quality_missing
+        if quality_missing:
+            st.caption("Add a resolution note (root cause and what changed) before closing.")
         label = "Retry failed steps" if done else "Post to Jira"
         _sp, f_post = st.columns([2.8, 1.2], gap="small")
         if f_post.button(
@@ -1119,12 +1129,16 @@ def jira_action_dialog(
                     + "\n".join(f"- {_safe_text(r)}" for r in out.results)
                 )
             for e in errors:
-                st.error(_safe_text("✖ " + e))
+                st.error(_safe_text(" " + e))
             if errors and done:
                 st.caption(
                     "Steps that finished are kept. Click the button again to retry only what failed."
                 )
             if out.results and not errors:
+                try:
+                    memory.remember_post(user.id, key, visibility, time_raw)
+                except Exception:  # noqa: BLE001
+                    log_ignored(__name__)
                 st.session_state[posted_key] = (
                     f"Posted to {_safe_text(key)} ({len(out.results)} action(s))."
                 )

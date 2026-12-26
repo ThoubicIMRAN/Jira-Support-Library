@@ -65,7 +65,7 @@ class Project(Base):
     key: Mapped[str] = mapped_column(String(80), unique=True, index=True)
     name: Mapped[str] = mapped_column(String(180))
     description: Mapped[str] = mapped_column(Text, default="")
-    icon: Mapped[str] = mapped_column(String(20), default="📁")
+    icon: Mapped[str] = mapped_column(String(20), default="")
     color: Mapped[str] = mapped_column(String(20), default="#3b82f6")
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
     is_deleted: Mapped[bool] = mapped_column(Boolean, default=False)
@@ -188,6 +188,27 @@ if DATABASE_URL.startswith("sqlite"):
 
 
 SessionLocal = sessionmaker(bind=engine, expire_on_commit=False)
+
+_TABLES_READY: set[str] = set()
+
+
+def ensure_tables(*models) -> None:
+    """Create a feature table the first time it is used in this process, then never check again.
+
+    Feature modules used to run ``CREATE TABLE ... checkfirst`` on every call, which costs a schema
+    read per request. Creating the table once keeps the same behaviour at a fraction of the cost.
+    """
+    for model in models:
+        table = model.__table__
+        if table.name in _TABLES_READY:
+            continue
+        try:
+            table.create(bind=engine, checkfirst=True)
+            _TABLES_READY.add(table.name)
+        except Exception:  # noqa: BLE001 - logged; the caller keeps working without the table
+            import logging
+
+            logging.getLogger(__name__).exception("Could not create table %s", table.name)
 
 
 class PasswordResetToken(Base):
@@ -690,6 +711,8 @@ class CompanySettings(Base):
     logo_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
     primary_color: Mapped[str | None] = mapped_column(String(20), nullable=True)
     website: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    logo_mime: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    logo_data: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
 
 
 def ensure_schema_patches() -> None:
@@ -697,10 +720,26 @@ def ensure_schema_patches() -> None:
     from sqlalchemy import inspect, text
 
     insp = inspect(engine)
+    dialect = engine.dialect.name
+    # company_settings (branding) gained a logo in 2.7.0
+    if "company_settings" in insp.get_table_names():
+        ccols = {c["name"] for c in insp.get_columns("company_settings")}
+        cstmts = []
+        if "logo_mime" not in ccols:
+            cstmts.append("ALTER TABLE company_settings ADD COLUMN logo_mime VARCHAR(40)")
+        if "logo_data" not in ccols:
+            cstmts.append(
+                "ALTER TABLE company_settings ADD COLUMN logo_data " + ("BYTEA" if dialect == "postgresql" else "BLOB")
+            )
+        with engine.begin() as conn:
+            for s in cstmts:
+                try:
+                    conn.execute(text(s))
+                except Exception:
+                    pass  # already exists
     if "users" not in insp.get_table_names():
         return
     cols = {c["name"] for c in insp.get_columns("users")}
-    dialect = engine.dialect.name
     stmts = []
     if "avatar_mime" not in cols:
         stmts.append("ALTER TABLE users ADD COLUMN avatar_mime VARCHAR(64)")

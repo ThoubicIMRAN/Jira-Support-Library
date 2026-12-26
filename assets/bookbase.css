@@ -1,0 +1,790 @@
+/* ============================================================================
+   BookBase layout layer for the Jira Support Library.
+
+   Adds the dashboard structure from the BookBase reference: soft white cards with
+   generous radius, stat cards, pill buttons, rounded tables and tabs, and a calmer
+   heading scale. It only changes shape, depth and type. Colours come from the
+   design tokens (--bg, --accent, --text ...), so the user's accent, radius and
+   light/dark choice still apply.
+
+   Rule: no less-than characters in this file (tests/test_theme.py: the HTML sanitiser drops
+   a stylesheet that contains one).
+   ========================================================================== */
+
+:root {
+  --bb-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px rgba(15, 23, 42, 0.06);
+  --bb-shadow-hover: 0 2px 4px rgba(15, 23, 42, 0.05), 0 16px 36px rgba(15, 23, 42, 0.10);
+  --bb-card-radius: 18px;
+  --bb-pill: 999px;
+}
+
+/* Page background and rhythm */
+[data-testid="stAppViewContainer"] .main .block-container,
+[data-testid="stMainBlockContainer"] {
+  padding-top: 1.5rem;
+  max-width: 1320px;
+}
+
+/* Headings: calmer scale, dashboard weight */
+.jsl-page-title {
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  font-size: clamp(1.55rem, 2.2vw, 1.95rem);
+  margin-bottom: 0.15rem;
+}
+.jsl-page-sub {
+  opacity: 0.8;
+  margin-top: 0.1rem;
+}
+
+/* Stat cards (st.metric with border=True) */
+[data-testid="stMetric"] {
+  background: var(--bg2);
+  border-radius: var(--bb-card-radius);
+  box-shadow: var(--bb-shadow);
+  padding: 1rem 1.15rem;
+  transition: box-shadow 160ms ease, transform 160ms ease;
+}
+[data-testid="stMetric"]:hover {
+  box-shadow: var(--bb-shadow-hover);
+  transform: translateY(-1px);
+}
+[data-testid="stMetricLabel"] p {
+  font-size: 0.82rem;
+  font-weight: 600;
+  opacity: 0.75;
+  text-transform: none;
+}
+[data-testid="stMetricValue"] {
+  font-family: var(--display), var(--sans);
+  font-weight: 700;
+  font-size: clamp(1.4rem, 2vw, 1.85rem);
+}
+
+/* Cards: project libraries and any bordered container */
+[class*="st-key-pcard_"] {
+  background: var(--bg2);
+  border-radius: var(--bb-card-radius);
+  box-shadow: var(--bb-shadow);
+  padding: 1.1rem 1.2rem;
+  transition: box-shadow 160ms ease, transform 160ms ease;
+}
+[class*="st-key-pcard_"]:hover {
+  box-shadow: var(--bb-shadow-hover);
+  transform: translateY(-2px);
+}
+[data-testid="stVerticalBlockBorderWrapper"] {
+  border-radius: var(--bb-card-radius) !important;
+}
+
+/* Buttons: pill shape, lighter weight */
+.stButton > button,
+.stDownloadButton > button {
+  border-radius: var(--bb-pill);
+  font-weight: 600;
+  padding: 0.4rem 1.1rem;
+}
+.stButton > button[kind="primary"] {
+  box-shadow: 0 6px 16px color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+/* Tabs: underline pills */
+[data-testid="stTabs"] [role="tablist"] {
+  gap: 0.25rem;
+  border-bottom: 1px solid var(--border);
+}
+[data-testid="stTabs"] [role="tab"] {
+  border-radius: var(--bb-pill) var(--bb-pill) 0 0;
+  font-weight: 600;
+  padding: 0.5rem 0.9rem;
+}
+
+/* Tables and data frames */
+[data-testid="stDataFrame"],
+[data-testid="stTable"] {
+  border-radius: var(--bb-card-radius);
+  overflow: hidden;
+  box-shadow: var(--bb-shadow);
+}
+
+/* Expanders and forms read as cards */
+[data-testid="stExpander"] {
+  border-radius: var(--bb-card-radius);
+  box-shadow: var(--bb-shadow);
+  overflow: hidden;
+}
+
+/* Inputs: softer edge */
+[data-testid="stTextInput"] input,
+[data-testid="stTextArea"] textarea,
+[data-testid="stSelectbox"] [data-baseweb="select"] > div {
+  border-radius: 12px;
+}
+
+/* Sidebar: pill nav items and a quieter section label */
+[data-testid="stSidebar"] .jsl-sb-label {
+  letter-spacing: 0.08em;
+  font-size: 0.7rem;
+  opacity: 0.7;
+}
+[data-testid="stSidebar"] .stButton > button {
+  justify-content: flex-start;
+  border-radius: 12px;
+}
+
+/* Code blocks used for reminder drafts and library-format previews */
+[data-testid="stCodeBlock"] {
+  border-radius: 14px;
+}
+
+/* Dividers breathe more on a dashboard */
+hr {
+  margin: 1.5rem 0;
+}
+
+/* Library cards: the footer row sits inside the card instead of a tinted strip */
+[class*="st-key-pcard_"] [data-testid="stHorizontalBlock"] {
+  background: transparent !important;
+  align-items: center;
+}
+[class*="st-key-pcard_"] [data-testid="stPopover"] button,
+[class*="st-key-pcard_"] [data-testid="stPopover"] > div > button {
+  min-width: 2.4rem;
+  border-radius: var(--bb-pill);
+}
+
+/* Sidebar: keep the section label clear of the brand divider */
+[data-testid="stSidebar"] .jsl-sb-title,
+[data-testid="stSidebar"] .jsl-sb-sub {
+  line-height: 1.25;
+}
+[data-testid="stSidebar"] [class*="jsl-sb-brand"] + div {
+  margin-top: 0.75rem;
+}
+
+/* ---------------------------------------------------------------------------
+   Reference layout: light sidebar with icon navigation, a navy detail panel,
+   cover tiles on library cards, and chip filters.
+   --------------------------------------------------------------------------- */
+
+/* Light sidebar. Colours come from the tokens so dark mode still works. */
+[data-testid="stSidebar"] {
+  background: var(--bg2) !important;
+  border-right: 1px solid var(--border);
+}
+[data-testid="stSidebar"] p,
+[data-testid="stSidebar"] span:not(.jsl-icon) {
+  color: var(--text);
+}
+[data-testid="stSidebar"] .jsl-sb-title {
+  color: var(--text);
+  font-weight: 700;
+}
+[data-testid="stSidebar"] .jsl-sb-sub,
+[data-testid="stSidebar"] .jsl-sb-label {
+  color: var(--text3);
+}
+[data-testid="stSidebar"] .jsl-brand-logo {
+  color: var(--accent);
+  display: inline-flex;
+}
+[data-testid="stSidebar"] .stButton > button[kind="tertiary"] {
+  border-radius: 14px;
+  justify-content: flex-start;
+  padding-left: 0.85rem;
+}
+[data-testid="stSidebar"] .stButton > button[kind="primary"] {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent);
+  border: none;
+  box-shadow: none;
+  border-radius: 14px;
+  justify-content: flex-start;
+  padding-left: 0.85rem;
+}
+[data-testid="stSidebar"] .stButton > button[kind="primary"] p {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+/* Cover tile on each library card */
+.jsl-proj-cover {
+  width: 46px;
+  height: 46px;
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
+  margin-bottom: 0.7rem;
+}
+.jsl-icon {
+  vertical-align: middle;
+  flex: none;
+}
+
+/* Chip row above the detail panel */
+[data-testid="stButtonGroup"] button {
+  border-radius: var(--bb-pill);
+  font-weight: 600;
+}
+
+/* Dark detail panel (reference: navy card beside the grid) */
+[class*="st-key-home_detail"] {
+  background: var(--sb, #0b1f5c);
+  color: #f5f7ff;
+  border-radius: var(--bb-card-radius);
+  padding: 1.35rem 1.2rem;
+  box-shadow: var(--bb-shadow-hover);
+  position: sticky;
+  top: 1rem;
+}
+[class*="st-key-home_detail"] p {
+  color: #f5f7ff;
+}
+.jsl-detail-cover {
+  width: 132px;
+  height: 160px;
+  margin: 0.25rem auto 1rem;
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.10);
+  color: #ffffff;
+  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.25);
+}
+.jsl-detail-name {
+  text-align: center;
+  font-weight: 700;
+  font-size: 1.1rem;
+}
+.jsl-detail-key {
+  text-align: center;
+  opacity: 0.7;
+  font-family: var(--mono, ui-monospace), monospace;
+  font-size: 0.8rem;
+  margin-bottom: 0.6rem;
+}
+.jsl-detail-desc {
+  text-align: center;
+  font-size: 0.86rem;
+  line-height: 1.5;
+  opacity: 0.85;
+  margin-bottom: 1rem;
+}
+.jsl-detail-stats {
+  display: flex;
+  justify-content: space-around;
+  text-align: center;
+  font-size: 0.78rem;
+  opacity: 0.85;
+  margin: 0.4rem 0 1.1rem;
+}
+.jsl-detail-stats span {
+  display: block;
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: #ffffff;
+}
+[class*="st-key-home_detail"] .stButton > button[kind="primary"] {
+  background: #3b82f6;
+  color: #ffffff;
+  border: none;
+}
+[class*="st-key-home_detail"] .stButton > button[kind="secondary"] {
+  background: rgba(255, 255, 255, 0.10);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+}
+
+/* Icon-only action buttons: a square, centred target */
+.stButton > button[kind="tertiary"]:has(svg),
+.stButton > button:not(:has(p:not(:empty))) {
+  min-width: 2.4rem;
+}
+
+/* Notice banner (vacation and other owner notices) */
+.jsl-notice {
+  display: flex;
+  gap: 0.7rem;
+  align-items: flex-start;
+  background: color-mix(in srgb, var(--accent) 9%, var(--bg2));
+  border: 1px solid color-mix(in srgb, var(--accent) 22%, transparent);
+  border-radius: 16px;
+  padding: 0.8rem 1rem;
+  margin: 0.25rem 0 1rem;
+  color: var(--text);
+}
+.jsl-notice svg {
+  color: var(--accent);
+  margin-top: 0.1rem;
+}
+
+/* Sidebar surface: the inner wrapper carries the dark theme colour, so set both layers. */
+section[data-testid="stSidebar"],
+section[data-testid="stSidebar"] > div,
+section[data-testid="stSidebar"] > div > div {
+  background: var(--bg2) !important;
+}
+section[data-testid="stSidebar"] > div:first-child {
+  border-right: 1px solid var(--border);
+}
+
+/* Section label sits clear of the first nav item */
+[data-testid="stSidebar"] .jsl-sb-label {
+  margin: 1.1rem 0 0.35rem 0.4rem;
+}
+
+/* Card titles: keep whole words on one line where possible */
+.jsl-proj-name {
+  font-size: 0.95rem;
+  line-height: 1.25;
+  word-break: normal;
+  overflow-wrap: normal;
+  hyphens: none;
+}
+
+/* Popover trigger shows only the icon: hide the dropdown chevron Streamlit adds */
+[data-testid="stPopover"] button svg:last-of-type:not(:first-of-type) {
+  display: none;
+}
+
+/* Sidebar text: the theme sets light text for the dark sidebar, so the light surface needs
+   explicit dark text. Primary items use the accent. */
+section[data-testid="stSidebar"] button p,
+section[data-testid="stSidebar"] p,
+section[data-testid="stSidebar"] span,
+section[data-testid="stSidebar"] label,
+section[data-testid="stSidebar"] div {
+  color: var(--text) !important;
+}
+section[data-testid="stSidebar"] button[kind="primary"] p {
+  color: var(--accent) !important;
+}
+section[data-testid="stSidebar"] .jsl-sb-sub,
+section[data-testid="stSidebar"] .jsl-sb-label {
+  color: var(--text3) !important;
+}
+
+/* Sidebar containers: every layer takes the light surface so no theme colour shows through. */
+section[data-testid="stSidebar"] div {
+  background-color: var(--bg2) !important;
+}
+section[data-testid="stSidebar"] button div,
+section[data-testid="stSidebar"] button {
+  background-color: revert !important;
+}
+
+/* The padded sidebar wrapper carries the theme's dark colour; give it the light surface. */
+section[data-testid="stSidebar"] > div:first-child,
+section[data-testid="stSidebar"] [data-testid="stSidebarContent"] {
+  background: var(--bg2) !important;
+}
+
+/* Brand title: solid text (the base sheet uses a gradient fill that the surface rules replace) */
+section[data-testid="stSidebar"] .jsl-sb-title {
+  background: none !important;
+  -webkit-background-clip: border-box;
+  background-clip: border-box;
+  -webkit-text-fill-color: var(--text);
+  color: var(--text) !important;
+}
+
+/* Page title icon: align the SVG with the heading text */
+.jsl-page-icon {
+  display: inline-flex;
+  align-items: center;
+  margin-right: 0.55rem;
+  color: var(--accent);
+  vertical-align: middle;
+}
+.jsl-page-icon svg {
+  width: 28px;
+  height: 28px;
+}
+
+/* Chips: unselected chips use the surface and text tokens so they read in light and dark */
+[data-testid="stButtonGroup"] button {
+  background: var(--bg2) !important;
+  color: var(--text) !important;
+  border: 1px solid var(--border) !important;
+}
+[data-testid="stButtonGroup"] button[aria-checked="true"],
+[data-testid="stButtonGroup"] button[aria-selected="true"] {
+  background: color-mix(in srgb, var(--accent) 16%, var(--bg2)) !important;
+  color: var(--accent) !important;
+  border-color: color-mix(in srgb, var(--accent) 40%, transparent) !important;
+}
+[data-testid="stButtonGroup"] button p {
+  color: inherit !important;
+}
+
+/* Select boxes and the top search field follow the surface tokens */
+[data-baseweb="select"] > div,
+[data-baseweb="select"] div,
+[data-testid="stSelectbox"] [data-baseweb="select"] > div {
+  background: var(--bg2) !important;
+  color: var(--text) !important;
+}
+[data-testid="stTextInput"] input,
+[data-testid="stTextArea"] textarea {
+  background: var(--bg2) !important;
+  color: var(--text) !important;
+}
+
+/* Dark-mode fills for select controls and the search field wrapper */
+[data-testid="stSelectbox"] div[data-baseweb="select"] div,
+[data-testid="stSelectbox"] div[data-baseweb="select"] > div:first-child {
+  background-color: var(--bg2) !important;
+}
+[data-testid="stTextInput"] div[data-baseweb="input"],
+[data-testid="stTextInput"] div[data-baseweb="base-input"] {
+  background-color: var(--bg2) !important;
+}
+
+/* Admin settings: settings-style layout with a navigation column and section headers */
+.jsl-settings-nav-title {
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text3);
+  font-weight: 700;
+  margin: 0.2rem 0 0.6rem 0.4rem;
+}
+.jsl-settings-head {
+  display: flex;
+  gap: 0.9rem;
+  align-items: center;
+  margin: 0.2rem 0 1.2rem 0;
+}
+.jsl-settings-head h2 {
+  font-size: 1.35rem;
+  font-weight: 700;
+  margin: 0;
+  letter-spacing: -0.01em;
+}
+.jsl-settings-head p {
+  margin: 0.15rem 0 0 0;
+  color: var(--text2);
+  font-size: 0.9rem;
+}
+.jsl-settings-head-icon {
+  width: 46px;
+  height: 46px;
+  border-radius: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
+  flex: none;
+}
+
+/* Sidebar navigation: 248px expanded panel, built-in collapse only */
+section[data-testid="stSidebar"] {
+  width: 248px !important;
+}
+section[data-testid="stSidebar"] .stButton > button {
+  min-height: 40px;
+  padding: 0.45rem 0.8rem;
+}
+section[data-testid="stSidebar"] .stButton > button[kind="primary"] {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+section[data-testid="stSidebar"] .stButton > button:focus-visible,
+button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* ---------------------------------------------------------------------------
+   Icon rail + context panel (approved layout)
+   Rail: fixed 64px column, always visible on desktop, filtered by role.
+   Panel: the Streamlit sidebar, 248px, beside the rail. No collapse control on desktop.
+   Mobile (under 768px): the rail is hidden and the panel becomes a drawer with full labels.
+   --------------------------------------------------------------------------- */
+section[data-testid="stSidebar"] {
+  width: 312px !important;
+  min-width: 312px !important;
+  padding-left: 64px !important;
+  box-sizing: border-box !important;
+}
+section[data-testid="stSidebar"] > div:first-child {
+  width: 248px !important;
+  padding-top: 16px !important;
+}
+[data-testid="stSidebarCollapseButton"],
+[data-testid="stExpandSidebarButton"] {
+  display: none !important;
+}
+
+.st-key-jsl_rail {
+  position: fixed;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 64px;
+  z-index: 1000002;
+  background: #0c1f6e;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 12px 0;
+}
+.st-key-jsl_rail .stElementContainer {
+  width: 100% !important;
+  display: flex !important;
+  justify-content: center !important;
+}
+.st-key-jsl_rail button {
+  width: 44px !important;
+  height: 44px !important;
+  min-height: 44px !important;
+  margin: 0 auto !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 0 !important;
+  border: none !important;
+  border-radius: 10px !important;
+  background: transparent !important;
+  color: #dfe8ff !important;
+  position: relative;
+  box-shadow: none !important;
+}
+.st-key-jsl_rail button:hover {
+  background: rgba(255, 255, 255, 0.10) !important;
+}
+.st-key-jsl_rail button[kind="primary"] {
+  background: rgba(255, 255, 255, 0.16) !important;
+  color: #ffffff !important;
+  box-shadow: inset 3px 0 0 #4c9aff !important;
+}
+.st-key-jsl_rail button p {
+  display: none !important;
+}
+.st-key-jsl_rail button svg,
+.st-key-jsl_rail button [data-testid="stIconMaterial"],
+.st-key-jsl_rail button span {
+  color: #dfe8ff !important;
+  fill: #dfe8ff !important;
+}
+.st-key-jsl_rail button[kind="primary"] svg,
+.st-key-jsl_rail button[kind="primary"] [data-testid="stIconMaterial"],
+.st-key-jsl_rail button[kind="primary"] span {
+  color: #ffffff !important;
+  fill: #ffffff !important;
+}
+.st-key-jsl_rail button:focus-visible {
+  outline: 2px solid #4c9aff !important;
+  outline-offset: 2px;
+}
+.st-key-jsl_rail .stElementContainer:has(.jsl-rail-spacer) {
+  flex: 1 1 auto;
+  width: 100% !important;
+}
+.st-key-jsl_rail_notifications button,
+.st-key-jsl_rail_dashboard button {
+  position: relative;
+}
+
+.jsl-panel-head {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 4px 4px 14px 4px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+}
+.jsl-panel-head-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
+  flex: none;
+}
+.jsl-panel-head-title {
+  font-weight: 700;
+  font-size: 14px;
+  line-height: 1.25;
+  color: var(--text);
+}
+.jsl-panel-head-sub {
+  font-size: 12px;
+  color: var(--text2);
+}
+
+.st-key-jsl_mobile_nav {
+  display: none;
+}
+@media (max-width: 768px) {
+  .st-key-jsl_rail {
+    display: none !important;
+  }
+  .st-key-jsl_mobile_nav {
+    display: block;
+  }
+  section[data-testid="stSidebar"] {
+    width: 280px !important;
+    min-width: 280px !important;
+    padding-left: 0 !important;
+  }
+  section[data-testid="stSidebar"] > div:first-child {
+    width: 100% !important;
+  }
+  [data-testid="stSidebarCollapseButton"],
+  [data-testid="stExpandSidebarButton"] {
+    display: flex !important;
+  }
+}
+
+.jsl-rail-logo {
+  color: #ffffff;
+  display: flex;
+  justify-content: center;
+  margin: 2px 0 10px 0;
+}
+.jsl-rail-logo svg {
+  color: #ffffff;
+}
+
+/* Top-bar account button: show only the photo (or a neutral person glyph), never the initials text */
+.st-key-top_account [data-testid="stPopover"] button {
+  color: transparent !important;
+  font-size: 0 !important;
+  background-color: var(--bg2);
+  background-size: cover !important;
+  background-position: center !important;
+}
+.st-key-top_account [data-testid="stPopover"] button * {
+  color: transparent !important;
+  font-size: 0 !important;
+}
+
+/* Alerts: the text follows the theme so it stays readable on the tinted backgrounds in dark mode */
+[data-testid="stAlertContainer"] p,
+[data-testid="stAlertContainer"] li,
+[data-testid="stAlertContainer"] span,
+[data-testid="stAlertContainer"] code {
+  color: var(--text) !important;
+}
+
+/* Sidebar categories: child categories sit under their parent */
+[class*="st-key-catchild_"] {
+  padding-left: 18px;
+}
+
+/* Brand logo tile: a neutral white tile, so a logo with its own blue background still shows */
+section[data-testid="stSidebar"] .jsl-brand-logo,
+.jsl-brand .jsl-logo,
+.jsl-brand-logo.jsl-brand-logo {
+  background: #ffffff !important;
+  border-radius: 10px;
+  padding: 4px;
+  box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.10);
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  min-width: 40px;
+  min-height: 40px;
+}
+.jsl-brand-logo img,
+.jsl-logo img {
+  display: block;
+  max-width: 44px;
+  max-height: 34px;
+  object-fit: contain;
+}
+
+/* App footer: copyright and creator credit */
+.jsl-app-footer {
+  margin-top: 2.5rem;
+  padding: 14px 4px 6px 4px;
+  border-top: 1px solid var(--border);
+  color: var(--text2);
+  font-size: 12.5px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+  text-align: center;
+}
+.jsl-app-footer-sep {
+  color: var(--text3);
+}
+
+
+/* ---------------------------------------------------------------------------
+   Native overlays and fields follow the app theme.
+   Streamlit draws dropdowns, date inputs and dialog chrome with its own palette
+   (the native base theme is light). These rules restate them with the same
+   tokens the rest of the app uses, so light and dark stay consistent.
+   Selectors use :has() and ARIA roles, not Streamlit's internal class names.
+   --------------------------------------------------------------------------- */
+
+/* Dropdown and multiselect fields */
+[data-testid="stSelectbox"] div:has(> input),
+[data-testid="stMultiSelect"] div:has(> input),
+[data-testid="stDateInputField"] {
+  background-color: var(--bg2) !important;
+  color: var(--text) !important;
+  border-color: var(--border) !important;
+}
+[data-testid="stSelectbox"] input,
+[data-testid="stMultiSelect"] input,
+[data-testid="stDateInput"] input {
+  color: var(--text) !important;
+  background-color: transparent !important;
+}
+[data-testid="stSelectbox"] svg,
+[data-testid="stMultiSelect"] svg,
+[data-testid="stDateInput"] svg {
+  color: var(--text2) !important;
+  fill: currentColor !important;
+}
+
+/* Open menus: the listbox and the panel that holds it */
+div:has(> [role="listbox"]),
+[role="listbox"] {
+  background-color: var(--bg2) !important;
+  color: var(--text) !important;
+  border-color: var(--border) !important;
+}
+[role="option"] {
+  background-color: transparent !important;
+  color: var(--text) !important;
+}
+[role="option"]:hover,
+[role="option"]:focus-visible,
+[role="option"][aria-selected="true"] {
+  background-color: color-mix(in srgb, var(--accent) 18%, var(--bg2)) !important;
+  color: var(--text) !important;
+}
+[role="option"][aria-disabled="true"] {
+  color: var(--text3) !important;
+}
+
+/* Dialogs: surface and the close control */
+[role="dialog"] {
+  background-color: var(--bg2) !important;
+  color: var(--text) !important;
+}
+[role="dialog"] button[aria-label="Close"] {
+  color: var(--text2) !important;
+  background-color: transparent !important;
+}
+[role="dialog"] button[aria-label="Close"]:hover,
+[role="dialog"] button[aria-label="Close"]:focus-visible {
+  color: var(--text) !important;
+  background-color: color-mix(in srgb, var(--accent) 14%, transparent) !important;
+}
+[role="dialog"] button[aria-label="Close"] svg {
+  fill: currentColor !important;
+}

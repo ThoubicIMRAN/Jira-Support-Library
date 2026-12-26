@@ -83,7 +83,7 @@ def _csv_env(name: str, *, strip_at: bool = False) -> tuple[str, ...]:
 # App identity
 # --------------------------------------------------------------------------- #
 APP_NAME = "Jira Support Library"
-APP_VERSION = "2.6.2"
+APP_VERSION = "2.7.0"
 APP_BUILD_LABEL = "2026-11-30 · Jira dialog · Compact layout · Link fields"
 
 _raw_root = os.getenv("APP_ROOT_PATH", "").strip().strip("/")
@@ -286,6 +286,18 @@ AI_REQUEST_TIMEOUT = float(os.getenv("AI_REQUEST_TIMEOUT", "180"))
 # --------------------------------------------------------------------------- #
 JIRA_ENABLED = _bool_env("JIRA_ENABLED", True)
 JIRA_PRODUCT = os.getenv("JIRA_PRODUCT", "cloud").strip().lower()  # cloud | server
+
+# Jira Service Management: statuses that mean "waiting for the customer". Comma separated.
+JSM_WAITING_STATUSES = tuple(
+    s.strip() for s in os.getenv("JSM_WAITING_STATUSES", "Waiting for customer").split(",") if s.strip()
+)
+
+# Reminder window: reminders are only recorded inside this window (local time of the zone).
+REMINDER_TIMEZONE = os.getenv("REMINDER_TIMEZONE", "UTC").strip() or "UTC"
+REMINDER_START_HOUR = int(os.getenv("REMINDER_START_HOUR", "9"))
+REMINDER_END_HOUR = int(os.getenv("REMINDER_END_HOUR", "17"))
+# A ticket moved to a Done status needs a resolution note (root cause and fix) before posting.
+RESOLUTION_NOTE_REQUIRED = _bool_env("RESOLUTION_NOTE_REQUIRED", True)
 if JIRA_PRODUCT not in {"cloud", "server"}:
     JIRA_PRODUCT = "cloud"
 JIRA_BASE_URL = os.getenv("JIRA_BASE_URL", "").strip().rstrip("/")
@@ -303,3 +315,15 @@ CONFLUENCE_API_TOKEN = os.getenv("CONFLUENCE_API_TOKEN", "").strip()
 BULK_MAX_TICKETS = max(1, int(os.getenv("BULK_MAX_TICKETS", "25")))
 BULK_DELAY_SECONDS = max(0.0, float(os.getenv("BULK_DELAY_SECONDS", "0.3")))
 JIRA_MAX_ATTACHMENT_MB = max(1, int(os.getenv("JIRA_MAX_ATTACHMENT_MB", "10")))
+
+# Background sender (services/outbox_worker.py, run by scripts/run_outbox_worker.py)
+OUTBOX_INTERVAL_SECONDS = int(os.getenv("OUTBOX_INTERVAL_SECONDS", "300"))
+OUTBOX_MAX_ATTEMPTS = int(os.getenv("OUTBOX_MAX_ATTEMPTS", "3"))
+# Satisfaction request after a ticket is resolved: first request now, one reminder next business day.
+SATISFACTION_REQUESTS_ENABLED = _bool_env("SATISFACTION_REQUESTS_ENABLED", True)
+# A waiting ticket is stale after this many days (or once the nudge cap is reached).
+STALE_WAITING_DAYS = int(os.getenv("STALE_WAITING_DAYS", "7"))
+
+# Footer credit shown on every page and on the sign-in page.
+APP_FOOTER_OWNER = "Thoubic Imran"
+APP_FOOTER_LAB = "TI Labs (Thoubic Imran Labs)"

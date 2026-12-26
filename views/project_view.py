@@ -252,7 +252,7 @@ def delete_response_dialog(
                 logger.exception("Delete response failed")
             _save_error(exc)
         else:
-            flash("Response deleted.", "🗑️")
+            flash("Response deleted.", ":material/delete:")
             st.rerun()
 
 
@@ -299,7 +299,7 @@ def _render_response_card(
             subtitle=(
                 f"Updated {_fmt_date(row.updated_at)}"
                 + (
-                    f" · ⚠️ {stale_label(row.updated_at)}"
+                    f" · {stale_label(row.updated_at)}"
                     if is_stale(row.updated_at)
                     else ""
                 )
@@ -315,7 +315,8 @@ def _render_response_card(
             )
             slot = iter(cols)
             if jira_on and next(slot).button(
-                "🎫",
+                " ",
+                icon=":material/confirmation_number:",
                 key=f"jira_{row.id}",
                 width="stretch",
                 help="Jira: comment, log time, transition",
@@ -323,14 +324,15 @@ def _render_response_card(
                 clear_dialog_state(str(row.id))  # every open starts empty
                 jira_action_dialog(user, project, body, response_id=str(row.id))
             if next(slot).button(
-                "★" if is_fav else "☆",
+                " ",
+                icon=":material/star:" if is_fav else ":material/star_border:",
                 key=f"fav_{row.id}",
                 width="stretch",
                 help="Remove from favorites" if is_fav else "Add to favorites",
             ):
                 _toggle_favorite(user.id, row.id)
             if can_dupe and next(slot).button(
-                "⧉", key=f"dupe_{row.id}", width="stretch", help="Duplicate"
+                " ", icon=":material/content_copy:", key=f"dupe_{row.id}", width="stretch", help="Duplicate"
             ):
                 try:
                     duplicate_response(row.id, user.id, user.role)
@@ -341,11 +343,11 @@ def _render_response_card(
                     flash("Response duplicated.")
                     st.rerun()
             if can_edit and next(slot).button(
-                "✏️", key=f"edit_{row.id}", width="stretch", help="Edit"
+                " ", icon=":material/edit:", key=f"edit_{row.id}", width="stretch", help="Edit"
             ):
                 edit_response_dialog(user.id, user.role, project.id, row)
             if can_delete and next(slot).button(
-                "🗑️", key=f"del_{row.id}", width="stretch", help="Delete"
+                " ", icon=":material/delete:", key=f"del_{row.id}", width="stretch", help="Delete"
             ):
                 delete_response_dialog(user.id, user.role, row.id, row.title)
 
@@ -406,74 +408,47 @@ def _render_categories(
 # --------------------------------------------------------------------------- #
 # Toolbar
 # --------------------------------------------------------------------------- #
-def _render_toolbar(user, project: Project) -> str:
-    c_search, c_add, c_bulk, c_export = st.columns(
-        [4.4, 1.2, 1.4, 1.2], vertical_alignment="bottom"
+def render_import_panel(user, project: Project) -> None:
+    """The JSON import form. Shown in the context panel under Actions."""
+    uploaded = st.file_uploader(
+        "Select a project JSON file", type=["json"], key="project_import_file"
     )
-    query = c_search.text_input(
-        "Search responses",
-        placeholder="🔍  Search title, badge, preview, category or text",
-        key="project_search",
-        label_visibility="collapsed",
-    )
-    if allowed(user.role, "create") and c_add.button(
-        "➕ Add", width="stretch", type="primary", key="project_add"
+    if uploaded and st.button(
+        "Validate and import", type="primary", key="project_import_confirm"
     ):
-        add_response_dialog(user.id, user.role, project.id)
-
-    if (
-        JIRA_ENABLED
-        and JIRA_BASE_URL
-        and c_bulk.button(
-            "📣 Bulk comment",
-            width="stretch",
-            key="project_bulk",
-            help="Post one comment to many Jira tickets",
-        )
-    ):
-        bulk_comment_dialog(user, project)
-
-    payload = export_project_payload(project.id) or {}
-    c_export.download_button(
-        "📤 Export",
-        data=json.dumps(payload, ensure_ascii=False, indent=2),
-        file_name=f"{project.key}_library.json",
-        mime="application/json",
-        width="stretch",
-        key="project_export",
-    )
-
-    if allowed(user.role, "import"):
-        with st.expander("📥 Import from JSON"):
-            uploaded = st.file_uploader(
-                "Select a project JSON file", type=["json"], key="project_import_file"
+        try:
+            imported = import_project_payload(
+                project.id, json.loads(uploaded.getvalue()), user.id, user.role
             )
-            if uploaded and st.button(
-                "Validate and import", type="primary", key="project_import_confirm"
-            ):
-                try:
-                    imported = import_project_payload(
-                        project.id, json.loads(uploaded.getvalue()), user.id, user.role
-                    )
-                except json.JSONDecodeError:
-                    st.error("That file is not valid JSON.")
-                except Exception as exc:  # noqa: BLE001
-                    if not isinstance(exc, ContentError):
-                        logger.exception("Import failed")
-                    st.error(
-                        str(exc)
-                        if isinstance(exc, ContentError)
-                        else "Import failed. Please try again."
-                    )
-                else:
-                    flash(f"Imported {imported} responses.")
-                    st.rerun()
-    return (query or "").strip().lower()
+        except json.JSONDecodeError:
+            st.error("That file is not valid JSON.")
+        except Exception as exc:  # noqa: BLE001
+            if not isinstance(exc, ContentError):
+                logger.exception("Import failed")
+            st.error(
+                str(exc)
+                if isinstance(exc, ContentError)
+                else "Import failed. Please try again."
+            )
+        else:
+            flash(f"Imported {imported} responses.")
+            st.rerun()
 
 
 # --------------------------------------------------------------------------- #
 # Entry point
 # --------------------------------------------------------------------------- #
+
+
+def _render_toolbar(user, project: Project) -> str:
+    (c_search,) = st.columns([1], vertical_alignment="bottom")
+    query = c_search.text_input(
+        "Search responses",
+        placeholder="Search responses",
+        key="project_search",
+        label_visibility="collapsed",
+    )
+    return (query or "").strip().lower()
 
 
 def render(user) -> None:
@@ -493,13 +468,16 @@ def render(user) -> None:
         )
     if not project:
         empty_state(
-            "📁",
+            "folder",
             "Project not found",
             "It may have been archived or you have not selected one.",
         )
         return
 
-    page_header(project.name, project.description or None, icon=project.icon or "📁")
+    page_header(project.name, project.description or None, icon=project.icon or "folder")
+    from views import project_calendar_ui
+
+    project_calendar_ui.banner(project.key)
     total = sum(len(c.responses or []) for c in categories)
     st.markdown(
         f'<span class="jsl-chip">{len(categories)} categories</span> '
@@ -514,7 +492,7 @@ def render(user) -> None:
     )
     if visible == 0:
         empty_state(
-            "🗂️",
+            "folder",
             "No responses match your filters",
             "Clear the search box or pick another category.",
         )

@@ -262,7 +262,7 @@ def branded_email(title, message, action_label=None, action_url=None):
         f'<div style="max-width:640px;margin:30px auto;background:#fff;'
         f'border-radius:14px;overflow:hidden;border:1px solid #dde3f0">'
         f'<div style="background:#0c1f6e;color:#fff;padding:24px">'
-        f'<h2 style="margin:0">🎯 {APP_NAME}</h2></div>'
+        f'<h2 style="margin:0"> {APP_NAME}</h2></div>'
         f'<div style="padding:28px"><h2>{title}</h2>'
         f'<div style="line-height:1.65">{message}</div>{action}'
         f'<p style="color:#657391;font-size:12px">'

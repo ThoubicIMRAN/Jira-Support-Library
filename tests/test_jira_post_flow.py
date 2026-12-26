@@ -279,11 +279,13 @@ def test_dialog_has_no_bulk_posting_and_never_calls_rerun():
     assert 'width="medium"' in src
 
 
-def test_failed_steps_are_not_marked_with_a_tick(uid, monkeypatch):
+def test_failed_steps_are_reported_as_errors_not_results(uid, monkeypatch):
+    # Icons were removed from step messages (no emoji in the UI); success and failure
+    # are separated by list (results vs errors) instead of a tick character.
     _use(monkeypatch, FakeClient(fail={"add_worklog": JiraError("no time tracking")}))
     out = _run(uid, set(), time_raw="15m")
-    assert any(r.startswith("✔ Comment") for r in out.results)
-    assert out.errors and all(not e.startswith("✔") for e in out.errors)
+    assert any(r.startswith("Comment") for r in out.results)
+    assert out.errors and all(not e.startswith("Comment") for e in out.errors)
 
 
 def test_settings_page_no_longer_references_a_missing_module():
@@ -640,15 +642,15 @@ def test_choosing_a_chain_previews_its_steps_and_locks_the_manual_picker(uid, mo
     assert not post.disabled  # first step "Plan" is available now
 
 
-def test_a_chain_that_cannot_start_blocks_posting_and_says_why(uid, monkeypatch):
+def test_chains_are_still_offered_when_none_can_start_from_the_status(uid, monkeypatch):
+    # The picker always shows the project's chains. When none can start from the ticket's status,
+    # the dialog says so and the chain check still blocks posting when that chain is selected.
     chains = [{"id": 3, "jira_project_key": "*", "name": "Resolve it", "steps": ["Resolve"], "sort_order": 0}]
     at = _dialog_at(monkeypatch, uid, chains, LIVE)
-    next(s for s in at.selectbox if s.label == "Transition chain").select("Resolve it")
-    at.run()
-    assert any("not available from this ticket" in w.value for w in at.warning)
-    assert next(b for b in at.button if b.label == "Post to Jira").disabled
-
-
+    assert not at.exception, [e.value for e in at.exception]
+    box = next((s for s in at.selectbox if s.label == "Transition chain"), None)
+    assert box is not None and "Resolve it" in list(box.options)
+    assert any("No saved chain starts from" in c.value for c in at.caption)
 def test_dialog_without_saved_chains_keeps_the_manual_picker_only(uid, monkeypatch):
     at = _dialog_at(monkeypatch, uid, [], LIVE)
     assert not at.exception

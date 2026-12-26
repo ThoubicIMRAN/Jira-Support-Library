@@ -49,7 +49,7 @@ def seed_if_empty() -> bool:
                 key=pd["key"],
                 name=pd["name"],
                 description=pd.get("description") or "",
-                icon=pd.get("icon") or "📁",
+                icon=pd.get("icon") or "",
                 color=pd.get("color") or "#2563eb",
                 sort_order=int(pd.get("sort_order") or 0),
             )

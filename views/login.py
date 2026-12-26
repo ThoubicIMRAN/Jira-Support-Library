@@ -11,6 +11,30 @@ import streamlit.components.v1 as components
 
 from auth import authenticate
 from components.cards import page_header
+from components.icons import svg
+
+
+def _brand():
+    from services.branding_service import get_branding
+
+    return get_branding()
+
+
+def _brand_name() -> str:
+    return _brand().name
+
+
+def _brand_mark() -> str:
+    uri = _brand().logo_uri
+    if uri:
+        return f'<img src="{uri}" alt="" style="height:34px;max-width:56px;object-fit:contain"/>'
+    return svg("logo", size=34)
+
+
+def _html_escape(text: str) -> str:
+    from html import escape
+
+    return escape(text)
 from components.passkey_flow import passkey_flow
 from oauth_service import (
     OAuthError,
@@ -387,11 +411,11 @@ def _render_sso_buttons() -> None:
     try:
         if configured("google"):
             st.link_button(
-                "🅖  Google", start_google(st.session_state), use_container_width=True
+                "Sign in with Google", start_google(st.session_state), use_container_width=True
             )
         if configured("microsoft"):
             st.link_button(
-                "🪟  Microsoft",
+                "Sign in with Microsoft",
                 start_microsoft(st.session_state),
                 use_container_width=True,
             )
@@ -541,10 +565,10 @@ def render() -> None:
 
     with center:
         st.markdown(
-            """
+            f"""
             <div class="jsl-brand">
-                <div class="jsl-logo">🛠</div>
-                <div class="jsl-title">Jira Support Library</div>
+                <div class="jsl-logo">{_brand_mark()}</div>
+                <div class="jsl-title">{_html_escape(_brand_name())}</div>
             </div>
             """,
             unsafe_allow_html=True,
@@ -575,3 +599,6 @@ def render() -> None:
             """,
             unsafe_allow_html=True,
         )
+        from components.footer import render_footer
+
+        render_footer()

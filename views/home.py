@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from html import escape
 from typing import Any, Callable, Sequence
 
 import streamlit as st
@@ -50,6 +51,21 @@ def _matches(project: Project, term: str) -> bool:
         filter(None, (project.name, project.description, project.key))
     ).lower()
     return term in haystack
+
+
+def _stat_strip(rows: Sequence, pins: set[int]) -> None:
+    """Overview cards above the library grid: what is in the workspace at a glance."""
+    libraries = len(rows)
+    categories = sum(_as_int(r[1]) for r in rows)
+    responses = sum(_as_int(r[2]) for r in rows)
+    cards = [
+        ("Libraries", libraries),
+        ("Categories", categories),
+        ("Responses", responses),
+        ("Pinned", sum(1 for r in rows if r[0].id in pins)),
+    ]
+    for col, (label, value) in zip(st.columns(len(cards)), cards):
+        col.metric(label, value, border=True)
 
 
 def _order(rows: Sequence, pins: set[int], sort_label: str) -> list:
@@ -219,33 +235,37 @@ def render(user) -> None:
     if visible is not None:
         rows = [row for row in rows if row[0].id in visible]
 
-    page_header("Project libraries")
-    matched = [row for row in rows if _matches(row[0], term)]
-    if not matched:
-        _render_empty(bool(term), user.role)
-        return
+    page_header("Project libraries", "Pick a library, then open it. Pinned libraries stay at the top.")
+    matched_all = [row for row in rows if _matches(row[0], term)]
+    left = st.container()
+    with left:
+        matched = matched_all
+        pins = set(pinned_project_ids(user.id))
+        if not matched:
+            _render_empty(bool(term), user.role)
+            return
 
-    pins = set(pinned_project_ids(user.id))
-    title_col, sort_col = st.columns([5, 2], vertical_alignment="center")
-    sort_label = sort_col.selectbox(
-        "Sort by", list(SORTS), key="home_sort", label_visibility="collapsed"
-    )
+        pins = set(pinned_project_ids(user.id))
+        title_col, sort_col = st.columns([5, 2], vertical_alignment="center")
+        sort_label = sort_col.selectbox(
+            "Sort by", list(SORTS), key="home_sort", label_visibility="collapsed"
+        )
 
-    ordered = _order(matched, pins, sort_label)
-    if pins and not term:
-        pinned_rows = [row for row in ordered if row[0].id in pins]
-        all_rows = [row for row in ordered if row[0].id not in pins]
+        ordered = _order(matched, pins, sort_label)
+        if pins and not term:
+            pinned_rows = [row for row in ordered if row[0].id in pins]
+            all_rows = [row for row in ordered if row[0].id not in pins]
 
-        with title_col:
-            section_header("Pinned", count=len(pinned_rows))
-        _render_cards(pinned_rows, pins, user.id, user.role, "pin")
+            with title_col:
+                section_header("Pinned", count=len(pinned_rows))
+            _render_cards(pinned_rows, pins, user.id, user.role, "pin")
 
-        if all_rows:
-            all_title_col, _ = st.columns([5, 2], vertical_alignment="center")
-            with all_title_col:
-                section_header("All libraries", count=len(all_rows))
-            _render_cards(all_rows, pins, user.id, user.role, "all")
-    else:
-        with title_col:
-            section_header("All libraries", count=len(matched))
-        _render_cards(ordered, pins, user.id, user.role, "all")
+            if all_rows:
+                all_title_col, _ = st.columns([5, 2], vertical_alignment="center")
+                with all_title_col:
+                    section_header("All libraries", count=len(all_rows))
+                _render_cards(all_rows, pins, user.id, user.role, "all")
+        else:
+            with title_col:
+                section_header("All libraries", count=len(matched))
+            _render_cards(ordered, pins, user.id, user.role, "all")

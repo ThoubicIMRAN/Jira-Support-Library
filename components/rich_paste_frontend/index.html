@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; padding: 0; background: transparent; font-family: "DM Sans", system-ui, sans-serif; }
+  label { display: block; font-size: 13px; color: #475569; margin: 0 0 4px 0; }
+  textarea {
+    box-sizing: border-box; width: 100%; resize: vertical; padding: 8px 10px;
+    border: 1px solid #cbd5e1; border-radius: 8px; font: 14px/1.4 "DM Sans", system-ui, sans-serif;
+    background: #ffffff; color: #0f172a;
+  }
+  textarea:focus { outline: 2px solid #2563eb; outline-offset: 0; border-color: #2563eb; }
+</style>
+</head>
+<body>
+<label id="lbl" for="ta"></label>
+<textarea id="ta"></textarea>
+<script>
+(function () {
+  "use strict";
+
+  // Streamlit custom-component protocol (apiVersion 1), plain postMessage.
+  function send(type, data) {
+    window.parent.postMessage(Object.assign({ isStreamlitMessage: true, type: type }, data || {}), "*");
+  }
+  function setHeight(px) { send("streamlit:setFrameHeight", { height: px }); }
+  function setValue(v) { send("streamlit:setComponentValue", { value: v, dataType: "json" }); }
+
+  var ta = document.getElementById("ta");
+  var lbl = document.getElementById("lbl");
+  var initialised = false;
+  var lastSent = null;
+
+  // Same rule as services/template_fields.normalize_hyperlink_paste:
+  //   label differs from URL  -> [label|url]   (Jira wiki link)
+  //   label missing or equal  -> url
+  //   only http(s) links are kept; anything else becomes its plain text.
+  function anchorToToken(a) {
+    var href = (a.getAttribute("href") || "").trim();
+    var text = (a.textContent || "").replace(/\s+/g, " ").trim();
+    if (!/^https?:\/\/\S+$/i.test(href)) return text;
+    if (!text || text === href) return href;
+    var safeLabel = text.replace(/[\[\]|]/g, " ").replace(/\s+/g, " ").trim();
+    return safeLabel ? "[" + safeLabel + "|" + href + "]" : href;
+  }
+
+  function insertAtCursor(s) {
+    var start = ta.selectionStart, end = ta.selectionEnd;
+    ta.setRangeText(s, start, end, "end");
+    ta.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+
+  ta.addEventListener("paste", function (e) {
+    var cd = e.clipboardData;
+    if (!cd) return;
+    var html = cd.getData("text/html") || "";
+    if (!/<a[\s>]/i.test(html)) return; // plain text: let the browser paste normally
+    var doc = new DOMParser().parseFromString(html, "text/html");
+    var body = doc.body;
+    if (!body) return;
+    var anchors = Array.prototype.slice.call(body.querySelectorAll("a[href]"));
+    anchors.forEach(function (a) {
+      a.replaceWith(doc.createTextNode(anchorToToken(a)));
+    });
+    var converted = (body.textContent || "").replace(/\r\n/g, "\n").trim();
+    if (!converted) return;
+    e.preventDefault();
+    insertAtCursor(converted);
+  });
+
+  ta.addEventListener("input", function () {
+    if (ta.value !== lastSent) {
+      lastSent = ta.value;
+      setValue(ta.value);
+    }
+  });
+
+  window.addEventListener("message", function (event) {
+    var msg = event.data;
+    if (!msg || msg.type !== "streamlit:render") return;
+    var args = msg.args || {};
+    if (!initialised) {
+      initialised = true;
+      lbl.textContent = args.label || "";
+      lbl.style.display = args.label ? "block" : "none";
+      ta.placeholder = args.placeholder || "";
+      ta.style.height = (args.height || 80) + "px";
+      ta.value = args.value || "";
+      lastSent = ta.value;
+    }
+    setHeight(document.body.scrollHeight + 4);
+  });
+
+  send("streamlit:componentReady", { apiVersion: 1 });
+  setHeight(document.body.scrollHeight + 4);
+})();
+</script>
+</body>
+</html>

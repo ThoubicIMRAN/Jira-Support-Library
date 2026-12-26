@@ -44,7 +44,7 @@ def _step(
     done: set, name: str, label: str, fn: Callable[[], str | None], out: StepOutcome
 ) -> None:
     if name in done:
-        out.results.append(f"✔ {label} (already done)")
+        out.results.append(f"{label} (already done)")
         return
     try:
         detail = fn()
@@ -55,7 +55,29 @@ def _step(
         out.errors.append(f"{label}: {_message(exc)}")
         return
     done.add(name)
-    out.results.append(f"✔ {label}{(' ' + detail) if detail else ''}")
+    out.results.append(f"{label}{(' ' + detail) if detail else ''}")
+
+
+def _record_resolver_if_done(user_id: int, issue_key: str) -> None:
+    """After a transition, note who resolved the ticket if its status is Done.
+
+    Never fails the post: a read error here only means the resolver is not recorded.
+    """
+    from services import jira_service, ticket_resolutions
+    from utils.errors import log_ignored
+
+    try:
+        _name, category = jira_service.issue_status(user_id, issue_key)
+        if category == "done":
+            ticket_resolutions.record_resolution(user_id, issue_key)
+            from services import outbox
+            from services import project_calendar
+
+            project = issue_key.split("-", 1)[0]
+            holidays = project_calendar.holiday_dates(project)
+            outbox.enqueue_satisfaction(user_id, issue_key, holidays=holidays)
+    except Exception:  # noqa: BLE001
+        log_ignored(__name__)
 
 
 def run_post_steps(
@@ -137,6 +159,7 @@ def run_post_steps(
             jira_service.transition_by_name(user_id, issue_key, lab, jira_project_key=jira_project_key)
         else:
             jira_service.multi_step_transition(user_id, issue_key, [tid], labels=[lab])
+        _record_resolver_if_done(user_id, issue_key)
 
     for i, (tid, label) in enumerate(chain):
         before = len(out.errors)

@@ -21,6 +21,7 @@ from services.rate_limit import RateLimitExceeded, limit_sensitive_api
 from services.sla_utils import issue_badges
 from utils.errors import safe_message
 from utils.navigation import PAGE_SETTINGS, goto
+from utils import panel_state as ps
 
 logger = logging.getLogger(__name__)
 
@@ -198,6 +199,12 @@ _TABLE_CONFIG = {
 # ---------------------------------------------------------------------------
 def render(user) -> None:
     page_header("My Dashboard")
+    from views import project_calendar_ui
+
+    project_calendar_ui.dashboard_banners(user)
+    from views import waiting_panel
+
+    waiting_panel.digest(user)
     st.caption("Your open Jira issues across all projects. Connect Jira under Personal settings if this is empty.")
 
     # ---- controls ----
@@ -233,6 +240,11 @@ def render(user) -> None:
         st.info("No open issues to show. Either nothing is assigned to you, or Jira is not connected.")
         if st.button("Open Jira settings", key=f"mq_goto_{user.id}", icon=":material/settings:"):
             goto(PAGE_SETTINGS)
+        # Waiting tickets are tracked locally, so this queue stays useful without a live Jira feed.
+        from views import waiting_panel
+
+        st.subheader("Waiting on customer")
+        waiting_panel.render(user, [])
         return
 
     dash = jira_service.aggregate_queue_dashboard(issues) or {}
@@ -252,10 +264,16 @@ def render(user) -> None:
     for col, (label, value, help_text) in zip(st.columns(len(kpis)), kpis):
         col.metric(label, value, help=help_text, border=True)
 
-    overview, queue_tab, unassigned_tab, aging_tab = st.tabs(["Overview", "My queue", "Unassigned", "Aging"])
+    from views.side_panel import DASHBOARD_VIEWS
+
+    _view = ps.current("dashboard", DASHBOARD_VIEWS, DASHBOARD_VIEWS[0])
+    if _view == "Waiting on customer":
+        from views import waiting_panel
+
+        waiting_panel.render(user, issues)
 
     # ======================================================================= overview
-    with overview:
+    if _view == "Overview":
         left, right = st.columns(2)
         n_over, n_soon = count("overdue"), count("due_soon")
         with left:
@@ -337,7 +355,7 @@ def render(user) -> None:
                 st.markdown(f"**{_BADGE_TEXT[code]}** - {text}")
 
     # ======================================================================= queue
-    with queue_tab:
+    if _view == "My queue":
         f1, f2, f3, f4 = st.columns(4)
         pick_status = f1.multiselect(
             "Status", sorted({it.get("status") or "Unknown" for it in issues}), key=f"mq_fs_{user.id}"
@@ -402,7 +420,7 @@ def render(user) -> None:
                 st.json(next((it for it in shown if it.get("key") == raw_key), {}))
 
     # ======================================================================= unassigned
-    with unassigned_tab:
+    if _view == "Unassigned":
         unassigned = [it for it in issues if not it.get("assignee")]
         if not unassigned:
             st.info("No unassigned tickets. Turn on Include unassigned above to load them.")
@@ -415,7 +433,7 @@ def render(user) -> None:
             )
 
     # ======================================================================= aging
-    with aging_tab:
+    if _view == "Aging":
         st.markdown("##### Time since last update")
         buckets = {"0-2 days": 0, "3-7 days": 0, "8-14 days": 0, "15-30 days": 0, "30+ days": 0}
         rows = []

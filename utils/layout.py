@@ -23,7 +23,7 @@ def card_columns(prefs: Mapping[str, Any] | None = None) -> int:
     return max(MIN_COLUMNS, min(MAX_COLUMNS, value))
 
 
-def flash(message: str, icon: str = "✅") -> None:
+def flash(message: str, icon: str = ":material/check_circle:") -> None:
     """Queue a toast that survives the next st.rerun()."""
     st.session_state.setdefault("_flash", []).append((message, icon))
 

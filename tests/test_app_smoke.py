@@ -91,19 +91,23 @@ def test_signup_creates_a_plain_user_when_enabled(monkeypatch):
     import views.login as login_view
 
     monkeypatch.setattr(login_view, "ALLOW_SELF_REGISTRATION", True)
+    import uuid as _uuid
+
+    # unique per run: the test database persists between runs, so a fixed address collides
+    new_email = f"new.person.{_uuid.uuid4().hex[:8]}@example.com"
     at = AppTest.from_file(APP, default_timeout=60)
     at.query_params["mode"] = "signup"
     at.run()
     assert not at.exception
     labels = [t.label for t in at.text_input]
     assert labels == ["Email *", "Full name *", "Password *", "Confirm password *"]
-    for box, value in zip(at.text_input, ["new.person@example.com", "New Person", PASSWORD, PASSWORD]):
+    for box, value in zip(at.text_input, [new_email, "New Person", PASSWORD, PASSWORD]):
         box.set_value(value)
     next(b for b in at.button if b.label == "Create account").click()
     at.run()
     assert not at.exception, [e.value for e in at.exception]
     with SessionLocal() as db:
-        created = db.scalar(select(User).where(User.email == "new.person@example.com"))
+        created = db.scalar(select(User).where(User.email == new_email))
     assert created is not None and created.role == "user"
 
 
@@ -122,7 +126,7 @@ def _issues():
     ]
 
 
-def _dashboard_at(monkeypatch, role="admin", issues=None, fail=None):
+def _dashboard_at(monkeypatch, role="admin", issues=None, fail=None, view="My queue"):
     from services import jira_service as js
 
     calls = []
@@ -136,6 +140,7 @@ def _dashboard_at(monkeypatch, role="admin", issues=None, fail=None):
     monkeypatch.setattr(js, "fetch_my_queue", fake)
     at = _login("admin", ADMIN_PASSWORD) if role == "admin" else _login("bob", PASSWORD)
     at.session_state["page"] = "dashboard"
+    at.session_state["panel_view_dashboard"] = view  # views are chosen in the context panel
     at.run()
     return at, calls
 
@@ -143,12 +148,15 @@ def _dashboard_at(monkeypatch, role="admin", issues=None, fail=None):
 def test_dashboard_shows_real_numbers_and_no_emoji(monkeypatch):
     import re
 
-    at, _ = _dashboard_at(monkeypatch)
+    at, _ = _dashboard_at(monkeypatch, view="Overview")
     assert not at.exception, [e.value for e in at.exception]
     metrics = {m.label: m.value for m in at.metric}
     assert metrics["Open issues"] == "3" and metrics["Overdue"] == "1" and metrics["Due soon"] == "1"
     assert metrics["Unassigned"] == "1" and metrics["Projects"] == "2"
-    assert [t.label for t in at.tabs] == ["Overview", "My queue", "Unassigned", "Aging"]
+    # the dashboard views are chosen in the context panel, not in tabs
+    panel = [b.label for b in at.sidebar.button]
+    assert all(any(label.startswith(v) for label in panel) for v in ("Overview", "My queue", "Unassigned", "Aging", "Waiting on customer"))
+    assert not at.tabs
     emoji = re.compile("[\U0001F300-\U0001FAFF\u2600-\u27BF\u2B00-\u2BFF]")
     page = at.main  # the sidebar logo is the brand mark, not dashboard content
     texts = [b.label for b in page.button] + [m.label for m in page.metric] + [m.value for m in page.markdown]

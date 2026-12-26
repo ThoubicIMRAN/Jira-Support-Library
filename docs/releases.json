@@ -1,5 +1,34 @@
 [
   {
+    "version": "2.7.0",
+    "date": "2026-12-26",
+    "title": "Company branding, category tree, editable transition chains, and a new layout",
+    "features": [
+      "Layout: a fixed icon rail for the main views and a context panel beside it for the current page. Mobile opens the panel as a drawer.",
+      "Project categories show as a tree in the sidebar. Pick a parent to see it with its sub-categories.",
+      "Superadmin: company name and logo under Admin Settings > Branding. They appear in the sidebar and on the sign-in page. PNG, JPEG or WebP up to 256 KB.",
+      "Transition chains can be edited in Admin Settings > Jira. A name that is already used in the same project is refused.",
+      "Background sender for customer messages (scripts/run_outbox_worker.py). It only posts inside the reminder window and never sends the same message twice.",
+      "Satisfaction requests after a ticket is resolved: a first request now and one reminder on the next business day. Only the resolving agent records the score.",
+      "Waiting on customer: checklist, parked answers, pauses, check-ins, stale escalation, and a morning digest.",
+      "Library settings open as a dialog from the panel: vacation notice and holiday calendar.",
+      "Resolution notes can be created, edited and deleted. Managers work within their assigned projects.",
+      "Similar resolved tickets search in the Jira dialog.",
+      "Keyboard: / focuses search, L loads the ticket, P or Ctrl+Enter posts when Post is enabled.",
+      "Removed from the Jira dialog: People & watchers, Repeat contacts, Playbook and Quick replies."
+    ],
+    "fixes": [
+      "Support page no longer crashes.",
+      "A non-JSON reply from Jira (for example a sign-in page) shows a clear error instead of breaking the queue or the dialog.",
+      "The transition chain picker and the Log time field stay visible in the Jira dialog.",
+      "Faster reruns: tables are created once per process, the stylesheet is minified and cached, and Jira transitions are not requested again on every click."
+    ],
+    "security": [
+      "Resolution notes can only be deleted by admins, or by managers within their assigned projects.",
+      "The sample admin password was removed from the documentation."
+    ]
+  },
+  {
     "version": "2.6.2",
     "date": "2026-11-30",
     "title": "Jira dialog: fresh start, compact layout, link fields",

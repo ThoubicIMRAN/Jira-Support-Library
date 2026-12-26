@@ -11,14 +11,14 @@ from services.health_service import health
 def _status_indicator(val: str | None) -> tuple[str, str]:
     """Return (icon, color) based on the health check value."""
     if val is None or val == "":
-        return "⚪", "gray"
+        return ":gray[●]", "gray"
     if val in {"ok", "healthy", "connected", "reachable"}:
-        return "🟢", "green"
+        return ":green[●]", "green"
     if val in {"error", "unreachable", "failed"} or (
         isinstance(val, str) and val.startswith("http_")
     ):
-        return "🔴", "red"
-    return "🟡", "orange"
+        return ":red[●]", "red"
+    return ":orange[●]", "orange"
 
 
 def render(user=None) -> None:
@@ -42,16 +42,16 @@ def render(user=None) -> None:
     page_header(
         "Application Health",
         "Database, AI, mail, Jira, and Confluence connectivity.",
-        icon="🩺",
+        icon=":material/monitor_heart:",
     )
 
     # Top-level status banner
     if result.get("status") == "ok":
-        st.success("All core systems are operational.", icon="🟢")
+        st.success("All core systems are operational.", icon=":material/check_circle:")
     else:
         st.error(
             " One or more components need attention. Review the details below.",
-            icon="🔴",
+            icon=":material/error:",
         )
 
     # Grid of components — wraps automatically on smaller screens
@@ -75,5 +75,5 @@ def render(user=None) -> None:
             )
 
     # Raw diagnostic dump
-    with st.expander("🛠️ Raw diagnostic details", expanded=False):
+    with st.expander("Raw diagnostic details", expanded=False):
         st.json(result)

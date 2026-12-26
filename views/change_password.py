@@ -23,10 +23,10 @@ def render(user):
         unsafe_allow_html=True,
     )
 
-    page_header("🔐 Change temporary password")
+    page_header(" Change temporary password")
     st.warning(
         "You must change the bootstrap or temporary password before accessing the application.",
-        icon="⚠️",
+        icon="",
     )
 
     with st.form("mandatory_password_change"):

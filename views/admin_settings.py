@@ -52,46 +52,67 @@ def _health(user) -> None:
 
 # (label, role check, renderer). Order here is the order on screen.
 # (label, permission in auth.PERMISSIONS, renderer)
+def _branding(user) -> None:
+    from views.admin_branding import render as render_branding
+
+    render_branding(user)
+
+
 SECTIONS: tuple[tuple[str, str, Callable], ...] = (
     ("Content & users", "manage_content", _content),
     ("Security & SMTP", "manage_security", _security),
     ("Audit & logs", "view_audit", _audit),
     ("Jira", "manage_jira", _jira),
-    ("Health", "view_health", _health),
+    ("Branding", "manage_branding", _branding),
 )
 
 _STATE_KEY = "admin_settings_section"
 
 
-def render(user) -> None:
-    page_header("Admin Settings")
+# Icon (SVG name), Material icon for the nav button, and a one-line description per section.
+_META: dict[str, tuple[str, str, str]] = {
+    "Content & users": ("users", ":material/group:", "Projects, libraries, access and people"),
+    "Security & SMTP": ("shield", ":material/shield:", "Sign-in policy, sessions and outgoing email"),
+    "Audit & logs": ("list", ":material/list_alt:", "Who changed what, and the bulk comment history"),
+    "Jira": ("link", ":material/link:", "Jira connection, transition labels and chains"),
+    "Health": ("activity", ":material/monitor_heart:", "Database, Jira and background sender status"),
+    "Branding": ("palette", ":material/palette:", "Company name and logo shown to every user"),
+}
 
+
+def _section_head(label: str) -> None:
+    from components.icons import svg
+    from html import escape
+
+    icon, _mat, desc = _META.get(label, ("layers", "", ""))
+    st.markdown(
+        '<div class="jsl-settings-head">'
+        f'<span class="jsl-settings-head-icon">{svg(icon, size=22)}</span>'
+        f'<div><h2>{escape(label)}</h2><p>{escape(desc)}</p></div></div>',
+        unsafe_allow_html=True,
+    )
+
+
+def render(user) -> None:
+    from utils import panel_state as ps
+    from views.side_panel import ADMIN_VIEWS
+
+    page_header("Admin settings", "Manage the library, access, security and integrations.")
     visible = {
-        label: render_fn
+        label: (permission, render_fn)
         for label, permission, render_fn in SECTIONS
         if allowed(user.role, permission)
     }
     if not visible:
         st.warning("You do not have access to admin settings.")
         return
-
-    if (
-        st.session_state.get(_STATE_KEY) not in visible
-    ):  # e.g. the role changed since last visit
-        st.session_state.pop(_STATE_KEY, None)
-    section = st.radio(
-        "Section",
-        list(visible),
-        horizontal=True,
-        key=_STATE_KEY,
-        label_visibility="collapsed",
-    )
-    st.divider()
-
+    labels = [label for label in ADMIN_VIEWS if label in visible] or list(visible)
+    selected = ps.current("admin_settings", labels, labels[0])
+    _section_head(selected)
     try:
-        visible[section](user)
+        visible[selected][1](user)
     except Exception:  # noqa: BLE001
-        logger.exception("Admin section %s failed", section)
-        st.error(f"This admin section failed to load ({section}).")
+        logger.exception("Admin section %s failed", selected)
+        st.error(f"This admin section failed to load ({selected}).")
         st.caption(f"Reference: {st.session_state.get('correlation_id', 'n/a')}")
         st.button("Retry", key="admin_section_retry")  # any click reruns the section

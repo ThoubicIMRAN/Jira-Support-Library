@@ -58,8 +58,8 @@ def issue_badges(issue: dict, *, stale_days: int = 14) -> list[str]:
 
 def badge_label(code: str) -> str:
     return {
-        "overdue": "🔴 Overdue",
-        "due_soon": "🟠 Due soon",
-        "stale": "⚪ No update 14d+",
-        "aging": "🟡 Aging",
+        "overdue": "Overdue",
+        "due_soon": "Due soon",
+        "stale": "No update 14d+",
+        "aging": "Aging",
     }.get(code, code)

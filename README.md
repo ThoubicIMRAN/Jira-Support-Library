@@ -29,11 +29,11 @@ Rule: a stylesheet must not contain the `<` character (the HTML sanitiser drops 
 ## Features
 
 - **Roles:** `user` (view/copy/AI, submits AI text for approval) · `manager` (+create/edit/duplicate, saves to library, approves AI) · `admin` (+import/delete/manage content) · `superadmin` (all, plus user create/role/reset-password/delete).
-- **Jira integration** (`services/jira_*.py`, `views/jira_*.py`): per-user Cloud API token or Server PAT (Fernet-encrypted), library project → Jira key links, transition aliases, and the 🎫 dialog on each response (comment with reporter swap, log time, transition, people search, transition-chain presets). Configure `JIRA_BASE_URL` (HTTPS in production).
+- **Jira integration** (`services/jira_*.py`, `views/jira_*.py`): per-user Cloud API token or Server PAT (Fernet-encrypted), library project → Jira key links, transition aliases, and the  dialog on each response (comment with reporter swap, log time, transition, people search, transition-chain presets). Configure `JIRA_BASE_URL` (HTTPS in production).
 - **Jira dialog UX:** single-screen layout, reporter/assignee chips, placeholder & double-post guards, fillable `[bracket]` template fields.
 - **My Dashboard / Queue:** open issues assigned to you, charts by project/status and due date, ticket pre-fill into the dialog.
 - **AI approval:** AI-generated text from `user` role goes to a pending queue; managers/admins approve or reject (checked server-side).
-- **Bulk comment** (`services/bulk_comment.py`, `views/bulk_jira.py`): 📣 on the project page, hard cap `BULK_MAX_TICKETS` (25), confirmation, bulk log under Admin → Audit & logs.
+- **Bulk comment** (`services/bulk_comment.py`, `views/bulk_jira.py`):  on the project page, hard cap `BULK_MAX_TICKETS` (25), confirmation, bulk log under Admin → Audit & logs.
 - **Ticket placeholders:** `@TICKET @SUMMARY @ASSIGNEE @PROJECT @STATUS` plus `@NAME @DESIGNATION @ROLE @R @DATE`.
 - **Confluence** resolution notes from a page link (`CONFLUENCE_BASE_URL` host lock).
 - **Attachments:** png/jpg/gif/webp/pdf/txt/log only, size-limited, signature checked.

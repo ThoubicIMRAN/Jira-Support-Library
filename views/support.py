@@ -9,6 +9,7 @@ import streamlit as st
 from components.cards import page_header
 from services import comms_service
 from utils.errors import safe_message
+from utils import panel_state as ps
 
 logger = logging.getLogger(__name__)
 
@@ -93,7 +94,7 @@ def _render_admin_tools(user, role: str) -> None:
 
     # Use tabs within the admin section to prevent a massive scroll
     t_maint, t_ann, t_inbox = st.tabs(
-        ["🚧 Maintenance", "📢 New Announcement", "📥 Feedback Inbox"]
+        [" Maintenance", " New Announcement", " Feedback Inbox"]
     )
 
     if is_super:
@@ -174,7 +175,7 @@ def render(user) -> None:
     )
 
     page_header(
-        "Support & Product", "Announcements, feedback, and system controls.", icon="💬"
+        "Support & Product", "Announcements, feedback, and system controls.", icon=""
     )
 
     role = getattr(user, "role", "user")
@@ -185,14 +186,16 @@ def render(user) -> None:
     if is_admin:
         tabs.append("Admin Tools")
 
-    tab_objs = st.tabs(tabs)
+    from views.side_panel import SUPPORT_VIEWS  # noqa: F401
 
-    with tab_objs[0]:
+    _sv = ps.current("support", tabs, tabs[0])
+
+    if _sv == "Announcements":
         _render_announcements()
 
-    with tab_objs[1]:
+    if _sv == "Submit Feedback":
         _render_feedback_form(user)
 
-    if is_admin and len(tab_objs) > 2:
-        with tab_objs[2]:
+    if is_admin:
+        if _sv == "Admin Tools":
             _render_admin_tools(user, role)

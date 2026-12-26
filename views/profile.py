@@ -568,7 +568,7 @@ def render_linked_identities(user) -> None:
 # Entry point
 # --------------------------------------------------------------------------- #
 def render(user) -> None:
-    page_header("👤 My Profile")
+    page_header(" My Profile")
     st.caption(f"{APP_NAME} · v{APP_VERSION}")
 
     _render_flash()

@@ -40,7 +40,7 @@ from services.workspace_service import usage_summary
 from utils.errors import log_ignored, safe_message
 from utils.validators import clean_key, valid_hex_color, valid_password
 
-DEFAULT_ICON = "📁"
+DEFAULT_ICON = ""
 DEFAULT_COLOR = "#3b82f6"
 
 

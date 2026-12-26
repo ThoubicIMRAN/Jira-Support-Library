@@ -14,7 +14,7 @@ Open http://localhost:8501 → sidebar **🤖 AI Assistant**.
 ## Admin login (first boot)
 
 - Username: `admin`
-- Password: value of `BOOTSTRAP_ADMIN_PASSWORD` in `.env` (default in sample: `Adm1n#X9kP2mQ7vR4!`)
+- Password: value of `BOOTSTRAP_ADMIN_PASSWORD` in `.env`. No default password is shipped; set one before first start.
 
 ## Behaviour
 
